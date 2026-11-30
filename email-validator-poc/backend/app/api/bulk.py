@@ -1,0 +1,253 @@
+import csv
+import io
+import re
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+
+from app.config import RESULTS_DIR, UPLOAD_DIR, get_settings
+from app.database import SessionLocal, get_db
+from app.models import BulkJob
+from app.schemas import BulkJobCreateResponse, BulkJobStatusResponse
+from app.services.persistence import save_verification
+from app.services.validator import validate_email_address
+
+router = APIRouter(prefix="/api/v1", tags=["bulk"])
+
+SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _sanitize_filename(name: str) -> str:
+    base = Path(name or "upload.csv").name
+    cleaned = SAFE_FILENAME_RE.sub("_", base).strip("._")
+    if not cleaned.lower().endswith(".csv"):
+        cleaned = f"{cleaned or 'upload'}.csv"
+    return cleaned[:200]
+
+
+def _parse_emails_from_csv(content: bytes) -> list[str]:
+    settings = get_settings()
+    max_bytes = settings.bulk_max_file_mb * 1024 * 1024
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"File exceeds maximum size of {settings.bulk_max_file_mb} MB",
+        )
+
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded") from exc
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSV has no header row")
+
+    field_map = {name.strip().lower(): name for name in reader.fieldnames if name}
+    email_col = None
+    for candidate in ("email", "e-mail", "email_address", "emailaddress"):
+        if candidate in field_map:
+            email_col = field_map[candidate]
+            break
+
+    if email_col is None:
+        # Fallback: single-column CSV without recognizing header as email
+        if len(reader.fieldnames) == 1:
+            email_col = reader.fieldnames[0]
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="CSV must include an 'email' column",
+            )
+
+    emails: list[str] = []
+    for row in reader:
+        value = (row.get(email_col) or "").strip()
+        if value:
+            emails.append(value)
+
+    if not emails:
+        raise HTTPException(status_code=400, detail="CSV contains no email addresses")
+
+    if len(emails) > settings.bulk_max_rows:
+        raise HTTPException(
+            status_code=400,
+            detail=f"CSV exceeds maximum of {settings.bulk_max_rows} rows",
+        )
+
+    return emails
+
+
+def _process_bulk_job(job_id: str, emails: list[str]) -> None:
+    db = SessionLocal()
+    try:
+        job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
+        if not job:
+            return
+
+        job.status = "running"
+        db.commit()
+
+        result_name = f"{job_id}.csv"
+        result_path = RESULTS_DIR / result_name
+
+        fieldnames = [
+            "email",
+            "normalized_email",
+            "status",
+            "score",
+            "risk",
+            "syntax_valid",
+            "domain_valid",
+            "mx_valid",
+            "disposable",
+            "role_based",
+            "smtp_status",
+            "catch_all",
+            "reason",
+            "verified_at",
+        ]
+
+        with result_path.open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=fieldnames)
+            writer.writeheader()
+
+            for email in emails:
+                result = validate_email_address(email)
+                save_verification(db, result, bulk_job_id=job_id)
+
+                writer.writerow(
+                    {
+                        "email": result.email,
+                        "normalized_email": result.normalized_email or "",
+                        "status": result.status,
+                        "score": result.score,
+                        "risk": result.risk,
+                        "syntax_valid": result.syntax_valid,
+                        "domain_valid": result.domain_valid,
+                        "mx_valid": result.mx_valid,
+                        "disposable": result.disposable,
+                        "role_based": result.role_based,
+                        "smtp_status": result.smtp_status,
+                        "catch_all": "" if result.catch_all is None else result.catch_all,
+                        "reason": "; ".join(result.score_reasons) if result.score_reasons else "",
+                        "verified_at": result.verified_at.isoformat(),
+                    }
+                )
+
+                job.processed += 1
+                if result.status == "valid":
+                    job.valid_count += 1
+                elif result.status == "invalid":
+                    job.invalid_count += 1
+                elif result.status == "risky":
+                    job.risky_count += 1
+                else:
+                    job.unknown_count += 1
+                db.commit()
+
+        job.status = "completed"
+        job.result_filename = result_name
+        job.completed_at = datetime.now(timezone.utc)
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        try:
+            job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
+            if job:
+                job.status = "failed"
+                job.error_message = "Bulk verification failed unexpectedly"
+                job.completed_at = datetime.now(timezone.utc)
+                db.commit()
+        finally:
+            # Keep internal details out of API; log-style print for local POC
+            print(f"[bulk] job {job_id} failed: {type(exc).__name__}")
+    finally:
+        db.close()
+
+
+@router.post("/bulk", response_model=BulkJobCreateResponse)
+async def create_bulk_job(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+) -> BulkJobCreateResponse:
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Only CSV files are accepted")
+
+    content = await file.read()
+    emails = _parse_emails_from_csv(content)
+
+    job_id = str(uuid.uuid4())
+    safe_name = _sanitize_filename(file.filename)
+    upload_path = UPLOAD_DIR / f"{job_id}_{safe_name}"
+    upload_path.write_bytes(content)
+
+    job = BulkJob(
+        id=job_id,
+        filename=safe_name,
+        total=len(emails),
+        processed=0,
+        status="pending",
+    )
+    db.add(job)
+    db.commit()
+
+    background_tasks.add_task(_process_bulk_job, job_id, emails)
+
+    return BulkJobCreateResponse(
+        job_id=job_id,
+        status="pending",
+        total=len(emails),
+        message=f"Bulk job created with {len(emails)} email(s)",
+    )
+
+
+@router.get("/bulk/{job_id}", response_model=BulkJobStatusResponse)
+def get_bulk_job(job_id: str, db: Session = Depends(get_db)) -> BulkJobStatusResponse:
+    job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Bulk job not found")
+
+    progress = round((job.processed / job.total) * 100, 1) if job.total else 0.0
+    return BulkJobStatusResponse(
+        job_id=job.id,
+        filename=job.filename,
+        status=job.status,
+        total=job.total,
+        processed=job.processed,
+        valid_count=job.valid_count,
+        invalid_count=job.invalid_count,
+        risky_count=job.risky_count,
+        unknown_count=job.unknown_count,
+        progress_percent=progress,
+        error_message=job.error_message,
+        created_at=job.created_at,
+        completed_at=job.completed_at,
+        download_ready=job.status == "completed" and bool(job.result_filename),
+    )
+
+
+@router.get("/bulk/{job_id}/download")
+def download_bulk_results(job_id: str, db: Session = Depends(get_db)) -> FileResponse:
+    job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Bulk job not found")
+    if job.status != "completed" or not job.result_filename:
+        raise HTTPException(status_code=400, detail="Results are not ready for download")
+
+    # Prevent path traversal — only allow basename inside RESULTS_DIR
+    safe_name = Path(job.result_filename).name
+    path = RESULTS_DIR / safe_name
+    if not path.exists() or not path.resolve().is_relative_to(RESULTS_DIR.resolve()):
+        raise HTTPException(status_code=404, detail="Result file not found")
+
+    download_name = f"validated_{Path(job.filename).stem}.csv"
+    return FileResponse(
+        path=path,
+        media_type="text/csv",
+        filename=download_name,
+    )

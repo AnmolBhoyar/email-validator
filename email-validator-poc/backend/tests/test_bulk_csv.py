@@ -1,0 +1,36 @@
+import pytest
+from fastapi import HTTPException
+
+from app.api.bulk import _parse_emails_from_csv, _sanitize_filename
+
+
+def test_parse_valid_csv():
+    content = b"email\njohn@example.com\njane@example.org\n"
+    emails = _parse_emails_from_csv(content)
+    assert emails == ["john@example.com", "jane@example.org"]
+
+
+def test_malformed_csv_missing_email_column():
+    content = b"name,phone\nAlice,123\n"
+    with pytest.raises(HTTPException) as exc:
+        _parse_emails_from_csv(content)
+    assert exc.value.status_code == 400
+    assert "email" in exc.value.detail.lower()
+
+
+def test_empty_csv():
+    content = b"email\n\n\n"
+    with pytest.raises(HTTPException) as exc:
+        _parse_emails_from_csv(content)
+    assert exc.value.status_code == 400
+
+
+def test_sanitize_filename_path_traversal():
+    assert ".." not in _sanitize_filename("../../etc/passwd.csv")
+    assert _sanitize_filename("report.csv").endswith(".csv")
+
+
+def test_single_column_fallback():
+    content = b"address\nuser@example.com\n"
+    emails = _parse_emails_from_csv(content)
+    assert emails == ["user@example.com"]
