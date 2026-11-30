@@ -18,6 +18,8 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     frontend_origin: str = "http://localhost:5173"
+    # Comma-separated extra allowed origins (e.g. https://vali-mail.netlify.app)
+    frontend_origins: str = ""
     database_url: str = "sqlite:///./email_validator.db"
     smtp_check_enabled: bool = True
     smtp_timeout_seconds: int = 5

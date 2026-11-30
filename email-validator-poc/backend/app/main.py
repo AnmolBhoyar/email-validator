@@ -57,6 +57,11 @@ allowed_origins = {
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 }
+if settings.frontend_origins.strip():
+    for origin in settings.frontend_origins.split(","):
+        cleaned = origin.strip().rstrip("/")
+        if cleaned:
+            allowed_origins.add(cleaned)
 
 app.add_middleware(
     CORSMiddleware,
