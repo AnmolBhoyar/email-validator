@@ -179,30 +179,52 @@ async def create_bulk_job(
         raise HTTPException(status_code=400, detail="Only CSV files are accepted")
 
     content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+
     emails = _parse_emails_from_csv(content)
+    # Deduplicate while preserving first-seen order (commercial list-cleaners do this)
+    seen: set[str] = set()
+    unique_emails: list[str] = []
+    for email in emails:
+        key = email.strip().lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_emails.append(email.strip())
+    duplicates_removed = len(emails) - len(unique_emails)
 
     job_id = str(uuid.uuid4())
     safe_name = _sanitize_filename(file.filename)
     upload_path = UPLOAD_DIR / f"{job_id}_{safe_name}"
-    upload_path.write_bytes(content)
+    try:
+        upload_path.write_bytes(content)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Could not store uploaded file") from exc
 
     job = BulkJob(
         id=job_id,
         filename=safe_name,
-        total=len(emails),
+        total=len(unique_emails),
         processed=0,
         status="pending",
     )
     db.add(job)
     db.commit()
 
-    background_tasks.add_task(_process_bulk_job, job_id, emails)
+    background_tasks.add_task(_process_bulk_job, job_id, unique_emails)
 
     return BulkJobCreateResponse(
         job_id=job_id,
         status="pending",
-        total=len(emails),
-        message=f"Bulk job created with {len(emails)} email(s)",
+        # `total` must match the queued/deduped job size used for progress.
+        total=len(unique_emails),
+        unique_total=len(unique_emails),
+        duplicates_removed=duplicates_removed,
+        message=(
+            f"Bulk job created with {len(unique_emails)} unique email(s)"
+            + (f" ({duplicates_removed} duplicate(s) removed)" if duplicates_removed else "")
+        ),
     )
 
 

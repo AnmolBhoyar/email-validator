@@ -30,6 +30,7 @@ class ValidationResult:
     smtp_status: str
     catch_all: bool | None
     reason: str | None
+    send_recommendation: str = "caution"
     sub_status: str | None = None
     free_email: bool = False
     did_you_mean: str | None = None
@@ -202,6 +203,7 @@ def validate_email_address(raw_email: str, *, include_domain_age: bool = True) -
             smtp_status="skipped",
             catch_all=None,
             reason=syntax.reason,
+            send_recommendation=score.send_recommendation,
             verification_gates=gates,
         )
         return _with_enrichment(result, enrichment)
@@ -324,6 +326,7 @@ def validate_email_address(raw_email: str, *, include_domain_age: bool = True) -
         smtp_status=smtp_status,
         catch_all=catch_all_value,
         reason=primary_reason,
+        send_recommendation=score.send_recommendation,
         verification_gates=gates,
     )
     return _with_enrichment(result, enrichment)

@@ -7,6 +7,7 @@ class ScoreResult:
     status: str  # valid | invalid | risky | unknown
     risk: str  # low | medium | high | unknown
     reasons: list[str]
+    send_recommendation: str = "caution"  # safe_to_send | do_not_send | caution
 
 
 def compute_score(
@@ -35,6 +36,7 @@ def compute_score(
             status="invalid",
             risk="high",
             reasons=["Invalid email syntax (-100)"],
+            send_recommendation="do_not_send",
         )
 
     if not domain_ok and not dns_ambiguous:
@@ -43,6 +45,7 @@ def compute_score(
             status="invalid",
             risk="high",
             reasons=["Domain/DNS check failed (-100)"],
+            send_recommendation="do_not_send",
         )
 
     score = 100.0
@@ -142,4 +145,17 @@ def compute_score(
         risk = "medium"
         reasons.append("Reclassified as risky due to disposable domain")
 
-    return ScoreResult(score=round(score, 1), status=status, risk=risk, reasons=reasons)
+    if status == "valid" and score >= 80:
+        send_recommendation = "safe_to_send"
+    elif status == "invalid" or (confident_reject and score < 50):
+        send_recommendation = "do_not_send"
+    else:
+        send_recommendation = "caution"
+
+    return ScoreResult(
+        score=round(score, 1),
+        status=status,
+        risk=risk,
+        reasons=reasons,
+        send_recommendation=send_recommendation,
+    )

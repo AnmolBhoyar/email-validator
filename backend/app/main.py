@@ -1,58 +1,78 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import bulk, history, services, stats, verify
 from app.config import get_settings
 from app.database import init_db
+from app.middleware import RateLimitMiddleware, RequestContextMiddleware
 from app.schemas import HealthResponse
 from app.services.disposable_check import _load_disposable_domains
 from app.services.role_check import _load_role_prefixes
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-logger = logging.getLogger("email-validator-poc")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("vali-mail")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
     init_db()
-    # Warm local datasets at startup
     disposable_count = len(_load_disposable_domains())
     role_count = len(_load_role_prefixes())
     logger.info(
-        "Startup complete (env=%s, disposable_domains=%s, role_prefixes=%s, smtp=%s)",
+        "Vali-Mail startup complete (env=%s, version=%s, disposable=%s, roles=%s, smtp=%s)",
         settings.app_env,
+        settings.app_version,
         disposable_count,
         role_count,
         settings.smtp_check_enabled,
     )
     yield
+    logger.info("Vali-Mail shutdown")
 
 
 settings = get_settings()
 
 app = FastAPI(
-    title="Email Validator POC",
+    title="Vali-Mail",
     description=(
-        "Local presentation-quality email validation API. "
-        "Multi-signal checks: syntax, DNS/MX, disposable, role, best-effort SMTP, catch-all, scoring. "
-        "This is a POC — not a claim of production mailbox-verification accuracy."
+        "Vali-Mail email validation API. Multi-signal checks: syntax, DNS/MX, disposable, "
+        "role, best-effort SMTP, catch-all, enrichment metadata, and explainable scoring. "
+        "Local/production-style deployment without paid mailbox APIs."
     ),
-    version="1.0.0",
+    version=settings.app_version,
     lifespan=lifespan,
 )
 
+allowed_origins = {
+    settings.frontend_origin.rstrip("/"),
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+}
+if settings.frontend_origins.strip():
+    for origin in settings.frontend_origins.split(","):
+        cleaned = origin.strip().rstrip("/")
+        if cleaned:
+            allowed_origins.add(cleaned)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_origin, "http://127.0.0.1:5173"],
+    allow_origins=sorted(allowed_origins),
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID", "X-Response-Time-ms", "Retry-After"],
 )
+app.add_middleware(RateLimitMiddleware, limit=settings.rate_limit_per_minute, window=60)
+app.add_middleware(RequestContextMiddleware)
 
 app.include_router(verify.router)
 app.include_router(bulk.router)
@@ -61,12 +81,40 @@ app.include_router(stats.router)
 app.include_router(services.router)
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_: Request, exc: RequestValidationError):
+    messages = []
+    for err in exc.errors():
+        loc = ".".join(str(x) for x in err.get("loc", []) if x != "body")
+        msg = err.get("msg", "Invalid input")
+        messages.append(f"{loc}: {msg}" if loc else msg)
+    if not messages:
+        detail: str | list[str] = "Invalid request"
+    elif len(messages) == 1:
+        detail = messages[0]
+    else:
+        detail = messages
+    return JSONResponse(
+        status_code=422,
+        content={"detail": detail},
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_: Request, exc: HTTPException):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
 @app.exception_handler(Exception)
-async def unhandled_exception_handler(_: Request, exc: Exception):
-    logger.exception("Unhandled error: %s", type(exc).__name__)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    request_id = getattr(request.state, "request_id", "-")
+    logger.exception("Unhandled error request_id=%s type=%s", request_id, type(exc).__name__)
     return JSONResponse(
         status_code=500,
-        content={"detail": "An unexpected server error occurred"},
+        content={
+            "detail": "An unexpected server error occurred",
+            "request_id": request_id,
+        },
     )
 
 
@@ -74,7 +122,8 @@ async def unhandled_exception_handler(_: Request, exc: Exception):
 def health() -> HealthResponse:
     return HealthResponse(
         status="healthy",
-        service="email-validator-poc",
+        service="vali-mail",
+        version=settings.app_version,
         smtp_check_enabled=settings.smtp_check_enabled,
         environment=settings.app_env,
     )
@@ -83,7 +132,9 @@ def health() -> HealthResponse:
 @app.get("/", tags=["health"])
 def root():
     return {
-        "service": "email-validator-poc",
+        "service": "vali-mail",
+        "name": settings.app_name,
+        "version": settings.app_version,
         "docs": "/docs",
         "health": "/health",
     }

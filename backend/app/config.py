@@ -18,6 +18,8 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     frontend_origin: str = "http://localhost:5173"
+    # Comma-separated extra allowed origins (e.g. https://vali-mail.netlify.app)
+    frontend_origins: str = ""
     database_url: str = "sqlite:///./email_validator.db"
     smtp_check_enabled: bool = True
     smtp_timeout_seconds: int = 5
@@ -27,6 +29,9 @@ class Settings(BaseSettings):
     max_network_concurrency: int = 5
     max_email_length: int = 254
     smtp_max_mx_attempts: int = 3
+    rate_limit_per_minute: int = 120
+    app_name: str = "Vali-Mail"
+    app_version: str = "1.1.0"
 
 
 @lru_cache

@@ -37,6 +37,7 @@ export interface VerifyResponse {
   sub_status: string | null;
   score: number;
   risk: RiskLevel;
+  send_recommendation: "safe_to_send" | "do_not_send" | "caution";
   free_email: boolean;
   did_you_mean: string | null;
   account: string | null;
@@ -88,6 +89,8 @@ export interface StatsResponse {
   invalid_percent: number;
   risky_percent: number;
   unknown_percent: number;
+  list_health_score: number;
+  list_health_label: string;
   recent: HistoryItem[];
   activity: Array<{
     date: string;
@@ -103,6 +106,8 @@ export interface BulkJobCreateResponse {
   job_id: string;
   status: string;
   total: number;
+  unique_total?: number;
+  duplicates_removed?: number;
   message: string;
 }
 

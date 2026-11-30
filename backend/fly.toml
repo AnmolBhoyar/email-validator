@@ -1,0 +1,29 @@
+# App name: change if taken (fly launch / fly apps create)
+app = "vali-mail-api"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  APP_ENV = "production"
+  SMTP_CHECK_ENABLED = "true"
+  DATABASE_URL = "sqlite:////data/email_validator.db"
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+[[mounts]]
+  source = "vali_mail_data"
+  destination = "/data"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

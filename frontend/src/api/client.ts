@@ -21,6 +21,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     } catch {
       detail = response.statusText || detail;
     }
+    if (response.status === 429) {
+      throw new Error(
+        typeof detail === "string" ? detail : "Too many requests. Please wait and try again."
+      );
+    }
     throw new Error(typeof detail === "string" ? detail : "Request failed");
   }
   return response.json() as Promise<T>;

@@ -119,6 +119,20 @@ def test_smtp_blocked_not_invalid():
     )
     assert result.status == "valid"
     assert result.score >= 80
+    assert result.send_recommendation == "safe_to_send"
+
+
+def test_send_recommendation_do_not_send_on_syntax():
+    result = compute_score(
+        syntax_ok=False,
+        domain_ok=False,
+        mx_ok=False,
+        disposable=False,
+        role_based=False,
+        smtp_status="skipped",
+        catch_all=None,
+    )
+    assert result.send_recommendation == "do_not_send"
 
 
 def test_catchall_penalty():
