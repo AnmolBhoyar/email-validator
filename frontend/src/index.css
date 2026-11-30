@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --ink: #0a0a0a;
+  --mute: #71717a;
+  --line: #e4e4e7;
+  --accent: #0d9488;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "Manrope", "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #ccfbf1;
+  color: #0a0a0a;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-shell px-5 sm:px-8;
+  }
+
+  .page {
+    @apply animate-rise pb-16 pt-10;
+  }
+
+  .display {
+    @apply font-display font-bold tracking-[-0.04em] text-ink;
+  }
+
+  .muted {
+    @apply text-ink-mute;
+  }
+
+  .rule {
+    @apply border-b border-line;
+  }
+
+  .panel {
+    @apply border border-line bg-white;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 border border-ink bg-ink px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-accent {
+    @apply inline-flex items-center justify-center gap-2 border border-accent-dark bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .input {
+    @apply w-full border border-line bg-white px-4 py-3 text-sm text-ink outline-none transition placeholder:text-zinc-400 focus:border-ink;
+  }
+
+  /* Back-compat for older pages still using .card */
+  .card {
+    @apply border border-line bg-white;
+  }
+}
