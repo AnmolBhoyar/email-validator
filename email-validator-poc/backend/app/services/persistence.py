@@ -32,6 +32,7 @@ def save_verification(
                 "checks": result.checks,
                 "score_reasons": result.score_reasons,
                 "sub_status": result.sub_status,
+                "send_recommendation": result.send_recommendation,
                 "free_email": result.free_email,
                 "did_you_mean": result.did_you_mean,
                 "account": result.account,

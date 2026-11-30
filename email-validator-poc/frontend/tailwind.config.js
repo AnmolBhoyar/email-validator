@@ -1,19 +1,25 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: ["class", '[data-theme="dark"]'],
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
       colors: {
         ink: {
-          DEFAULT: "#0a0a0a",
-          soft: "#3f3f46",
-          mute: "#71717a",
+          DEFAULT: "var(--ink)",
+          soft: "var(--ink-soft)",
+          mute: "var(--ink-mute)",
         },
-        line: "#e4e4e7",
+        line: "var(--line)",
         accent: {
-          DEFAULT: "#0d9488",
-          dark: "#0f766e",
-          soft: "#ccfbf1",
+          DEFAULT: "var(--accent)",
+          dark: "var(--accent-dark)",
+          soft: "var(--accent-soft)",
+        },
+        surface: {
+          DEFAULT: "var(--bg)",
+          elevated: "var(--bg-elevated)",
+          soft: "var(--bg-soft)",
         },
       },
       fontFamily: {

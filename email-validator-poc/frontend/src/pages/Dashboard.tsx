@@ -81,16 +81,16 @@ export function Dashboard() {
       <section className="grid gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-accent-dark">
-            Overview
+            Vali-Mail overview
           </p>
           <h1 className="display mt-3 text-5xl leading-[0.95] sm:text-6xl">
-            Email quality,
+            Cleaner lists.
             <br />
-            signal by signal.
+            Safer sends.
           </h1>
           <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-ink-mute">
-            Local multi-signal validation for demos — syntax, DNS/MX, risk markers, and honest
-            SMTP uncertainty. Not a paid mailbox oracle.
+            Production-style multi-signal validation — syntax, DNS/MX, disposable/role risk,
+            SMTP probing, enrichment metadata, and explainable scores.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link to="/verify" className="btn-accent">
@@ -102,11 +102,16 @@ export function Dashboard() {
           </div>
         </div>
 
-        <div className="border border-line p-6">
+        <div className="border border-line bg-[var(--bg-elevated)] p-6">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-mute">
-            Total verified
+            List health
           </p>
-          <p className="display mt-2 text-6xl tabular-nums">{stats.total_verified}</p>
+          <p className="display mt-2 text-6xl tabular-nums">
+            {Math.round(stats.list_health_score || 0)}
+          </p>
+          <p className="mt-1 text-sm capitalize text-ink-mute">
+            {(stats.list_health_label || "no_data").replace("_", " ")} · {stats.total_verified} checked
+          </p>
           <div className="mt-6 flex h-2 w-full overflow-hidden bg-zinc-100">
             {mix.map((item) =>
               item.value > 0 ? (

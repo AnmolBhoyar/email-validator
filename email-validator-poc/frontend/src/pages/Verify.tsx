@@ -123,10 +123,37 @@ export function Verify() {
                     <span className="font-semibold text-ink tabular-nums">{Math.round(result.score)}</span>
                   </span>
                 </div>
+                <p
+                  className={[
+                    "mt-3 inline-flex border px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em]",
+                    (result.send_recommendation || "caution") === "safe_to_send"
+                      ? "border-[var(--ok)] text-[var(--ok)]"
+                      : (result.send_recommendation || "caution") === "do_not_send"
+                        ? "border-[var(--bad)] text-[var(--bad)]"
+                        : "border-[var(--warn)] text-[var(--warn)]",
+                  ].join(" ")}
+                >
+                  {(result.send_recommendation || "caution") === "safe_to_send"
+                    ? "Safe to send"
+                    : (result.send_recommendation || "caution") === "do_not_send"
+                      ? "Do not send"
+                      : "Send with caution"}
+                </p>
               </div>
-              <div className="min-w-[120px] border border-line px-4 py-3 text-center">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-mute">Score</p>
-                <p className="display mt-1 text-4xl tabular-nums">{Math.round(result.score)}</p>
+              <div className="flex flex-col gap-2">
+                <div className="min-w-[120px] border border-line px-4 py-3 text-center">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-mute">Score</p>
+                  <p className="display mt-1 text-4xl tabular-nums">{Math.round(result.score)}</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(JSON.stringify(result, null, 2));
+                  }}
+                >
+                  Copy JSON
+                </button>
               </div>
             </div>
 

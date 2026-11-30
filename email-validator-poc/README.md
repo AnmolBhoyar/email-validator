@@ -1,6 +1,6 @@
-# MailSignal — Email Validator POC
+# Vali-Mail — Email Validation
 
-Presentation-quality, locally hosted email validation SaaS demo (NeverBounce/Kickbox-style experience) that runs at **INR 0** infrastructure cost on a Windows laptop.
+Production-style, locally hosted email validation product (NeverBounce/Kickbox-inspired) that runs at **INR 0** infrastructure cost on a Windows laptop.
 
 > **POC disclaimer:** This demonstrates multi-signal validation UX and architecture. It is **not** a claim of production-grade mailbox-existence accuracy.
 

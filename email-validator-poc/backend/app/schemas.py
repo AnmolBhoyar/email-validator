@@ -68,6 +68,7 @@ class VerifyResponse(BaseModel):
     sub_status: str | None = None
     score: float
     risk: RiskLiteral
+    send_recommendation: Literal["safe_to_send", "do_not_send", "caution"] = "caution"
     free_email: bool = False
     did_you_mean: str | None = None
     account: str | None = None
@@ -88,6 +89,8 @@ class BulkJobCreateResponse(BaseModel):
     job_id: str
     status: str
     total: int
+    unique_total: int | None = None
+    duplicates_removed: int = 0
     message: str
 
 
@@ -143,6 +146,8 @@ class StatsResponse(BaseModel):
     invalid_percent: float
     risky_percent: float
     unknown_percent: float
+    list_health_score: float = 0
+    list_health_label: str = "unknown"
     recent: list[HistoryItem]
     activity: list[dict[str, Any]]
 
@@ -150,5 +155,6 @@ class StatsResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     service: str
+    version: str = "1.1.0"
     smtp_check_enabled: bool
     environment: str

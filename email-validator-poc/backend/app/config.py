@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     max_network_concurrency: int = 5
     max_email_length: int = 254
     smtp_max_mx_attempts: int = 3
+    rate_limit_per_minute: int = 120
+    app_name: str = "Vali-Mail"
+    app_version: str = "1.1.0"
 
 
 @lru_cache

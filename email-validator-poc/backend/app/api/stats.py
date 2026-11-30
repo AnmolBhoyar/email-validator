@@ -33,6 +33,24 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
     def pct(n: int) -> float:
         return round((n / total) * 100, 1) if total else 0.0
 
+    # NeverBounce-style list health estimate (0-100)
+    if total == 0:
+        list_health_score = 0.0
+        list_health_label = "no_data"
+    else:
+        list_health_score = round(
+            (valid_count * 100 + risky_count * 55 + unknown_count * 40 + invalid_count * 0) / total,
+            1,
+        )
+        if list_health_score >= 85:
+            list_health_label = "excellent"
+        elif list_health_score >= 70:
+            list_health_label = "good"
+        elif list_health_score >= 50:
+            list_health_label = "fair"
+        else:
+            list_health_label = "needs_cleaning"
+
     recent_rows = (
         db.query(Verification)
         .order_by(Verification.created_at.desc())
@@ -73,6 +91,8 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
         invalid_percent=pct(invalid_count),
         risky_percent=pct(risky_count),
         unknown_percent=pct(unknown_count),
+        list_health_score=list_health_score,
+        list_health_label=list_health_label,
         recent=recent,
         activity=activity,
     )

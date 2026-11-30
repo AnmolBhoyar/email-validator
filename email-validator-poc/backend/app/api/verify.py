@@ -37,6 +37,7 @@ def verify_email(payload: VerifyRequest, db: Session = Depends(get_db)) -> Verif
         sub_status=result.sub_status,
         score=result.score,
         risk=result.risk,  # type: ignore[arg-type]
+        send_recommendation=result.send_recommendation,  # type: ignore[arg-type]
         free_email=result.free_email,
         did_you_mean=result.did_you_mean,
         account=result.account,
