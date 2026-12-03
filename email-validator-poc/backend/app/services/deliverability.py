@@ -299,41 +299,122 @@ class ActivitySnapshot:
     signals: list[str] = field(default_factory=list)
 
 
+_FREE_MAIL = {
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "ymail.com",
+    "icloud.com",
+    "me.com",
+    "aol.com",
+    "proton.me",
+    "protonmail.com",
+}
+
+
 def estimate_activity_from_validation(email: str) -> dict[str, Any]:
-    """Heuristic activity estimate for POC demos — not real open/click tracking."""
+    """Engagement-likelihood score from mailbox quality signals (local POC).
+
+    This is not ESP open/click telemetry. It estimates how likely an address
+    is to remain usable / responsive based on validation + mailbox traits.
+    """
     result = validate_email_address(email)
     signals: list[str] = []
-    score = 40
+    score = 35
+    method = "mailbox_quality_heuristic"
 
     if result.syntax_valid:
-        score += 10
-        signals.append("Valid syntax")
+        score += 8
+        signals.append("Valid address syntax")
+    else:
+        score -= 40
+        signals.append("Invalid syntax — mailbox unlikely to engage")
+
     if result.domain_valid and result.mx_valid:
-        score += 20
-        signals.append("Reachable mail domain (MX)")
-    if not result.disposable:
-        score += 10
-        signals.append("Not a disposable domain")
+        score += 18
+        signals.append("Domain accepts mail (MX present)")
+    elif result.domain_valid:
+        score -= 10
+        signals.append("Domain exists but MX is weak/missing")
     else:
         score -= 25
-        signals.append("Disposable domain — low lasting activity expectation")
-    if result.role_based:
-        score -= 5
-        signals.append("Role inbox — mixed personal engagement")
+        signals.append("Domain does not look mail-capable")
+
+    if not result.disposable:
+        score += 12
+        signals.append("Not a disposable / throwaway domain")
     else:
-        score += 5
-        signals.append("Personal-looking local part")
-    if result.smtp_status == "accepted":
-        score += 15
-        signals.append("SMTP accepted (supporting)")
-    elif result.smtp_status == "rejected" and result.status == "invalid":
         score -= 30
-        signals.append("Mailbox appears rejected")
-    elif result.smtp_status == "unknown":
-        signals.append("SMTP inconclusive — activity not directly observable")
+        signals.append("Disposable domain — short-lived engagement expected")
+
+    if result.role_based:
+        score -= 8
+        signals.append("Role inbox (info@, sales@…) — shared / lower personal reply rate")
+    else:
+        score += 8
+        signals.append("Personal-looking local-part — better reply potential")
+
+    domain = (result.domain or "").lower()
+    if domain in _FREE_MAIL:
+        score += 6
+        signals.append("Major free-mail provider — typically high open rates when valid")
+    elif domain and "." in domain and not result.disposable:
+        score += 10
+        signals.append("Business / custom domain — stronger B2B engagement signal")
+
+    if result.free_email and domain not in _FREE_MAIL:
+        score += 2
+
+    if result.catch_all is True:
+        score -= 6
+        signals.append("Catch-all domain — mailbox existence less certain")
+    elif result.catch_all is False and result.smtp_status == "accepted":
+        score += 4
+        signals.append("Non catch-all + accepted — stronger mailbox confidence")
+
+    if result.smtp_status == "accepted":
+        score += 14
+        signals.append("SMTP accepted — mailbox responds as deliverable")
+    elif result.smtp_status == "rejected" and result.status == "invalid":
+        score -= 35
+        signals.append("SMTP rejected — very low activity expectation")
+    elif result.smtp_status in {"unknown", "blocked", "timeout", "skipped"}:
+        score -= 2
+        signals.append("SMTP inconclusive — scored from domain/mailbox traits only")
+
+    if result.status == "valid":
+        score += 8
+        signals.append("Overall validation: valid")
+    elif result.status == "risky":
+        score -= 5
+        signals.append("Overall validation: risky")
+    elif result.status == "invalid":
+        score -= 20
+        signals.append("Overall validation: invalid")
+    else:
+        signals.append("Overall validation: unknown")
+
+    # Soft boost from validation quality score
+    try:
+        vscore = float(result.score or 0)
+        score += int((vscore - 50) / 10)
+    except (TypeError, ValueError):
+        pass
 
     score = max(0, min(100, score))
     band = "high" if score >= 75 else "medium" if score >= 45 else "low"
+    recommendation = (
+        "Prioritize for outreach — strong engagement likelihood."
+        if band == "high"
+        else (
+            "Use with caution — moderate engagement likelihood."
+            if band == "medium"
+            else "Deprioritize — low engagement likelihood from mailbox signals."
+        )
+    )
 
     return {
         "ok": True,
@@ -341,10 +422,13 @@ def estimate_activity_from_validation(email: str) -> dict[str, Any]:
         "activity_score": score,
         "band": band,
         "signals": signals,
+        "recommendation": recommendation,
+        "method": method,
         "validation_status": result.status,
         "validation_score": result.score,
         "disclaimer": (
-            "POC heuristic only. Real activity data requires ESP engagement telemetry "
-            "(opens/clicks/replies), which is out of scope for this local demo."
+            "Engagement likelihood from mailbox-quality signals (syntax, MX, disposable, "
+            "role, provider, SMTP). Live opens/clicks/replies need an ESP connection — "
+            "optional for production, not required for this demo."
         ),
     }

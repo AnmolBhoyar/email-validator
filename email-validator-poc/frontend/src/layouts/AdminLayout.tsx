@@ -1,13 +1,15 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { CurrencySelect } from "../components/CurrencySelect";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useAuth } from "../auth/AuthContext";
 
 const ADMIN_NAV = [
-  { to: "/admin", label: "Overview", end: true },
+  { to: "/admin", label: "Monitoring", end: true },
   { to: "/admin/users", label: "Users", end: false },
-  { to: "/admin/sessions", label: "Sessions", end: false },
-  { to: "/admin/system", label: "System", end: false },
+  { to: "/admin/plans", label: "Pricing", end: false },
+  { to: "/admin/analytics", label: "Analytics", end: false },
+  { to: "/admin/queries", label: "Queries", end: false },
 ];
 
 export function AdminLayout() {
@@ -22,20 +24,20 @@ export function AdminLayout() {
   return (
     <div className="min-h-screen bg-[var(--bg-soft)] text-[var(--ink)]">
       <div className="flex min-h-screen">
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-elevated)] md:flex">
-          <div className="border-b border-[var(--line)] px-5 py-5">
+        <aside className="sticky top-0 z-20 hidden h-screen w-60 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-elevated)] md:flex">
+          <div className="shrink-0 border-b border-[var(--line)] px-5 py-5">
             <div className="flex items-center gap-3">
-              <Logo className="h-8 w-8" />
-              <div>
+              <Logo className="h-8 w-8 shrink-0" />
+              <div className="min-w-0">
                 <p className="font-display text-base font-bold leading-none">Vali-Mail</p>
-                <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--accent-dark)]">
-                  Admin console
+                <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--accent-dark)]">
+                  Provider console
                 </p>
               </div>
             </div>
           </div>
 
-          <nav className="flex flex-1 flex-col gap-1 p-3">
+          <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
             {ADMIN_NAV.map((item) => (
               <NavLink
                 key={item.to}
@@ -55,13 +57,10 @@ export function AdminLayout() {
             ))}
           </nav>
 
-          <div className="space-y-2 border-t border-[var(--line)] p-3">
-            <NavLink
-              to="/verify"
-              className="block px-3 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--ink-mute)] hover:text-[var(--ink)]"
-            >
-              Open product workspace →
-            </NavLink>
+          <div className="mt-auto shrink-0 space-y-2 border-t border-[var(--line)] p-3">
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-mute)]">
+              Service provider · not a product user
+            </p>
             <button
               type="button"
               onClick={onLogout}
@@ -73,44 +72,49 @@ export function AdminLayout() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--line)] bg-[var(--header-bg)] px-4 backdrop-blur md:px-8">
-            <div className="flex items-center gap-3 md:hidden">
-              <Logo className="h-7 w-7" />
-              <span className="text-xs font-bold uppercase tracking-[0.16em]">Admin</span>
-            </div>
-            <p className="hidden text-sm text-[var(--ink-mute)] md:block">
-              Operations · accounts · sessions · no customer list tools here
-            </p>
-            <div className="flex items-center gap-3">
-              <div className="text-right">
-                <p className="text-xs font-semibold">{user?.full_name}</p>
-                <p className="text-[10px] uppercase tracking-wide text-[var(--ink-mute)]">
-                  {user?.role}
-                </p>
+          <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg-elevated)]">
+            <div className="flex h-14 items-center justify-between gap-4 px-4 md:px-8">
+              <div className="flex min-w-0 items-center gap-3 md:hidden">
+                <Logo className="h-7 w-7 shrink-0" />
+                <span className="truncate text-xs font-bold uppercase tracking-[0.16em]">
+                  Provider
+                </span>
               </div>
-              <ThemeToggle />
+              <p className="hidden truncate text-sm text-[var(--ink-mute)] md:block">
+                Admin console
+              </p>
+              <div className="flex shrink-0 items-center gap-3">
+                <CurrencySelect compact />
+                <div className="hidden text-right sm:block">
+                  <p className="text-xs font-semibold leading-tight">{user?.full_name}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-[var(--ink-mute)]">
+                    provider
+                  </p>
+                </div>
+                <ThemeToggle />
+              </div>
+            </div>
+
+            <div className="flex gap-1 overflow-x-auto border-t border-[var(--line)] px-3 py-2 md:hidden">
+              {ADMIN_NAV.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    [
+                      "whitespace-nowrap border px-3 py-1.5 text-xs font-semibold",
+                      isActive
+                        ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--bg)]"
+                        : "border-[var(--line)]",
+                    ].join(" ")
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
             </div>
           </header>
-
-          <div className="flex gap-1 overflow-x-auto border-b border-[var(--line)] px-3 py-2 md:hidden">
-            {ADMIN_NAV.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  [
-                    "whitespace-nowrap border px-3 py-1.5 text-xs font-semibold",
-                    isActive
-                      ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--bg)]"
-                      : "border-[var(--line)]",
-                  ].join(" ")
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </div>
 
           <main className="flex-1 px-4 py-8 md:px-8">
             <Outlet />

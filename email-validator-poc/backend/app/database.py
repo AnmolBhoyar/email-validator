@@ -78,11 +78,50 @@ def ensure_schema_upgrades() -> None:
         _ensure_column(conn, "verifications", "user_id", "INTEGER")
         _ensure_column(conn, "verifications", "email_blind_index", "VARCHAR(64)")
         _ensure_column(conn, "bulk_jobs", "user_id", "INTEGER")
+        _ensure_column(conn, "users", "plan", "VARCHAR(32) DEFAULT 'free'")
+        _ensure_column(conn, "users", "plan_period_start", "TIMESTAMP")
+        _ensure_column(conn, "users", "service_grants", "TEXT")
+        _ensure_column(conn, "users", "username", "VARCHAR(30) DEFAULT ''")
+        # Backfill null plans / usernames on existing rows
+        try:
+            conn.execute(text("UPDATE users SET plan = 'free' WHERE plan IS NULL OR plan = ''"))
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            # Derive unique usernames from email local-part when missing
+            rows = conn.execute(
+                text("SELECT id, email, username FROM users WHERE username IS NULL OR username = ''")
+            ).fetchall()
+            used: set[str] = set()
+            existing = conn.execute(text("SELECT lower(username) FROM users WHERE username IS NOT NULL AND username != ''")).fetchall()
+            for (u,) in existing:
+                if u:
+                    used.add(str(u).lower())
+            for row in rows:
+                user_id, email, _ = row
+                base = (str(email).split("@")[0] or f"user{user_id}").lower()
+                base = "".join(ch if ch.isalnum() or ch in "._-" else "" for ch in base)
+                if not base or not base[0].isalpha():
+                    base = f"user{user_id}"
+                base = base[:24]
+                candidate = base
+                n = 1
+                while candidate.lower() in used:
+                    candidate = f"{base}{n}"[:30]
+                    n += 1
+                used.add(candidate.lower())
+                conn.execute(
+                    text("UPDATE users SET username = :u WHERE id = :id"),
+                    {"u": candidate, "id": user_id},
+                )
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def seed_default_admin() -> None:
     """Create bootstrap admin if no users exist."""
     from app.models import User
+    from app.services.credits import ensure_wallet_for_new_user
     from app.services.security import hash_password
 
     settings = get_settings()
@@ -90,9 +129,11 @@ def seed_default_admin() -> None:
     try:
         existing = db.query(User).filter(User.email == settings.seed_admin_email).first()
         if existing:
+            ensure_wallet_for_new_user(db, existing, is_seed_admin=True)
             return
         admin = User(
             email=settings.seed_admin_email.lower().strip(),
+            username="admin",
             full_name=settings.seed_admin_name,
             password_hash=hash_password(settings.seed_admin_password),
             role="admin",
@@ -100,6 +141,8 @@ def seed_default_admin() -> None:
         )
         db.add(admin)
         db.commit()
+        db.refresh(admin)
+        ensure_wallet_for_new_user(db, admin, is_seed_admin=True)
         logger.info("Seeded default admin user: %s", settings.seed_admin_email)
     finally:
         db.close()

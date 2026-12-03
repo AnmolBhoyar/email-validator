@@ -18,6 +18,11 @@ export function ProtectedRoute({ adminOnly = false }: { adminOnly?: boolean }) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
+  // Admins are providers — keep them in the admin console, never the product suite
+  if (!adminOnly && isAdmin) {
+    return <Navigate to="/admin" replace />;
+  }
+
   if (adminOnly && !isAdmin) {
     return <Navigate to="/" replace />;
   }

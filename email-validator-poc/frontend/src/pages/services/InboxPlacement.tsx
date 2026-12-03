@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { KpiGrid, KpiTile, type KpiTone } from "../../components/KpiTile";
 import { ServiceShell } from "../../components/ServiceShell";
 
 type Result = {
@@ -24,11 +25,11 @@ function simulatePlacement(subject: string, fromDomain: string): Result[] {
   ];
 }
 
-const FOLDER_STYLE: Record<string, string> = {
-  Inbox: "bg-emerald-50 text-emerald-700 ring-emerald-100",
-  Promotions: "bg-amber-50 text-amber-700 ring-amber-100",
-  Spam: "bg-rose-50 text-rose-700 ring-rose-100",
-  Missing: "bg-slate-100 text-slate-600 ring-slate-200",
+const FOLDER_TONE: Record<Result["folder"], KpiTone> = {
+  Inbox: "good",
+  Promotions: "warn",
+  Spam: "bad",
+  Missing: "neutral",
 };
 
 export function InboxPlacement() {
@@ -59,20 +60,17 @@ export function InboxPlacement() {
       </form>
 
       {results ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <KpiGrid cols={3}>
           {results.map((r) => (
-            <div key={r.provider} className="card p-4">
-              <p className="text-sm font-semibold text-slate-500">{r.provider}</p>
-              <p className="mt-2 font-display text-2xl font-bold text-slate-900">{r.pct}%</p>
-              <span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${FOLDER_STYLE[r.folder]}`}>
-                {r.folder}
-              </span>
-              <div className="mt-3 h-2 rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-accent-soft0" style={{ width: `${r.pct}%` }} />
-              </div>
-            </div>
+            <KpiTile
+              key={r.provider}
+              label={r.provider}
+              value={`${r.pct}%`}
+              hint={r.folder}
+              tone={FOLDER_TONE[r.folder]}
+            />
           ))}
-        </div>
+        </KpiGrid>
       ) : null}
     </ServiceShell>
   );

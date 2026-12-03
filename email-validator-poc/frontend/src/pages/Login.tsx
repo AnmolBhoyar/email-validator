@@ -36,7 +36,7 @@ export function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4">
-      <div className="w-full max-w-md border border-[var(--line)] bg-[var(--bg-elevated)] p-8 shadow-[var(--shadow)]">
+      <div className="w-full max-w-md rounded-xl border border-[var(--line)] bg-[var(--bg-elevated)] p-8 shadow-lift">
         <div className="mb-8 flex items-center gap-3">
           <Logo className="h-10 w-10" />
           <div>
@@ -51,7 +51,7 @@ export function Login() {
               Email
             </span>
             <input
-              className="w-full border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-sm outline-none focus:border-[var(--accent)]"
+              className="input"
               type="email"
               autoComplete="username"
               value={email}
@@ -64,7 +64,7 @@ export function Login() {
               Password
             </span>
             <input
-              className="w-full border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-sm outline-none focus:border-[var(--accent)]"
+              className="input"
               type="password"
               autoComplete="current-password"
               value={password}

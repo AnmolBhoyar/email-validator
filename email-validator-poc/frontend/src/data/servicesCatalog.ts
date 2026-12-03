@@ -1,9 +1,20 @@
 export type ServiceItem = {
+  /** Must match backend SERVICE_CATALOG ids */
   id: string;
   title: string;
   description: string;
   path: string;
-  icon: "shield" | "score" | "finder" | "activity" | "warmup" | "inbox" | "server" | "pulse" | "dmarc" | "pie";
+  icon:
+    | "shield"
+    | "score"
+    | "finder"
+    | "activity"
+    | "warmup"
+    | "inbox"
+    | "server"
+    | "pulse"
+    | "dmarc"
+    | "pie";
   live: boolean;
 };
 
@@ -13,16 +24,39 @@ export type ServiceColumn = {
   items: ServiceItem[];
 };
 
+/** Flat list for route → grant lookups */
+export const SERVICE_ROUTES: Record<string, string> = {
+  "/verify": "verify",
+  "/bulk": "bulk",
+  "/services/scoring": "scoring",
+  "/services/finder": "finder",
+  "/services/activity": "activity",
+  "/services/warmup": "warmup",
+  "/services/placement": "placement",
+  "/services/server-test": "server_test",
+  "/services/blacklist": "blacklist",
+  "/services/dmarc": "dmarc",
+  "/services/deliverability": "deliverability",
+};
+
 export const SERVICES_CATALOG: ServiceColumn[] = [
   {
     id: "clean",
     title: "Clean your Email List",
     items: [
       {
-        id: "validation",
+        id: "verify",
         title: "Email Validation",
         description: "Clean your list and reduce bounces",
         path: "/verify",
+        icon: "shield",
+        live: true,
+      },
+      {
+        id: "bulk",
+        title: "Bulk Verification",
+        description: "Validate CSV lists at scale",
+        path: "/bulk",
         icon: "shield",
         live: true,
       },
@@ -73,7 +107,7 @@ export const SERVICES_CATALOG: ServiceColumn[] = [
         live: true,
       },
       {
-        id: "server",
+        id: "server_test",
         title: "Email Server Testing",
         description: "Check authentication and server setup",
         path: "/services/server-test",

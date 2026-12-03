@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { fetchDeliverabilityStats, runServerTest, type ServerTestResponse } from "../../api/services";
 import { EmptyState } from "../../components/EmptyState";
+import { KpiGrid, KpiTile } from "../../components/KpiTile";
 import { LoadingSpinner } from "../../components/LoadingSpinner";
 import { ServiceShell } from "../../components/ServiceShell";
 import type { StatsResponse } from "../../types";
@@ -66,12 +67,12 @@ export function DeliverabilityDashboard() {
         <div className="card border-rose-200 bg-rose-50 p-5 text-rose-700">{error}</div>
       ) : (
         <>
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi label="Verified" value={stats?.total_verified ?? 0} />
-            <Kpi label="Valid %" value={`${stats?.valid_percent ?? 0}%`} />
-            <Kpi label="Risky %" value={`${stats?.risky_percent ?? 0}%`} />
-            <Kpi label="Unknown %" value={`${stats?.unknown_percent ?? 0}%`} />
-          </section>
+          <KpiGrid cols={4}>
+            <KpiTile label="Verified" value={stats?.total_verified ?? 0} tone="accent" />
+            <KpiTile label="Valid %" value={`${stats?.valid_percent ?? 0}%`} tone="good" />
+            <KpiTile label="Risky %" value={`${stats?.risky_percent ?? 0}%`} tone="warn" />
+            <KpiTile label="Unknown %" value={`${stats?.unknown_percent ?? 0}%`} />
+          </KpiGrid>
 
           <section className="grid gap-6 lg:grid-cols-2">
             <div className="card p-5">
@@ -122,15 +123,6 @@ export function DeliverabilityDashboard() {
         </>
       )}
     </ServiceShell>
-  );
-}
-
-function Kpi({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="card p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-2 font-display text-3xl font-bold text-slate-900">{value}</p>
-    </div>
   );
 }
 

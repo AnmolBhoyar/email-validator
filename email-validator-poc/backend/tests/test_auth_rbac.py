@@ -74,11 +74,21 @@ def test_sessions_are_unique_per_login(client: TestClient):
 def test_user_data_isolation(client: TestClient):
     u1 = client.post(
         "/api/v1/auth/register",
-        json={"email": "alice@example.com", "password": "Password1", "full_name": "Alice"},
+        json={
+            "email": "alice@example.com",
+            "username": "alice",
+            "password": "Str0ng!Pass9",
+            "full_name": "Alice",
+        },
     )
     u2 = client.post(
         "/api/v1/auth/register",
-        json={"email": "bob@example.com", "password": "Password1", "full_name": "Bob"},
+        json={
+            "email": "bob@example.com",
+            "username": "bob",
+            "password": "Str0ng!Pass9",
+            "full_name": "Bob",
+        },
     )
     h1 = {"Authorization": f"Bearer {u1.json()['access_token']}"}
     h2 = {"Authorization": f"Bearer {u2.json()['access_token']}"}
@@ -99,7 +109,12 @@ def test_emails_encrypted_at_rest(client: TestClient):
 
     reg = client.post(
         "/api/v1/auth/register",
-        json={"email": "carol@example.com", "password": "Password1", "full_name": "Carol"},
+        json={
+            "email": "carol@example.com",
+            "username": "carol",
+            "password": "Str0ng!Pass9",
+            "full_name": "Carol",
+        },
     )
     headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
     client.post("/api/v1/verify", headers=headers, json={"email": "secret-user@domain.test"})
@@ -121,7 +136,12 @@ def test_logout_revokes_session(client: TestClient):
 def test_user_cannot_list_users(client: TestClient):
     reg = client.post(
         "/api/v1/auth/register",
-        json={"email": "dave@example.com", "password": "Password1", "full_name": "Dave"},
+        json={
+            "email": "dave@example.com",
+            "username": "dave",
+            "password": "Str0ng!Pass9",
+            "full_name": "Dave",
+        },
     )
     headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
     assert client.get("/api/v1/admin/users", headers=headers).status_code == 403
@@ -129,3 +149,52 @@ def test_user_cannot_list_users(client: TestClient):
 
 def test_unauthenticated_verify_rejected(client: TestClient):
     assert client.post("/api/v1/verify", json={"email": "a@b.com"}).status_code == 401
+
+
+def test_register_requires_strong_password_and_unique_identity(client: TestClient):
+    weak = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "weak@example.com",
+            "username": "weakuser",
+            "password": "Password1",
+            "full_name": "Weak User",
+        },
+    )
+    assert weak.status_code == 422
+
+    first = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "unique1@example.com",
+            "username": "uniqueuser",
+            "password": "Str0ng!Pass9",
+            "full_name": "Unique One",
+        },
+    )
+    assert first.status_code == 201, first.text
+    assert first.json()["user"]["username"] == "uniqueuser"
+
+    dup_email = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "Unique1@example.com",
+            "username": "uniqueuser2",
+            "password": "Str0ng!Pass9",
+            "full_name": "Unique Two",
+        },
+    )
+    assert dup_email.status_code == 400
+    assert "email" in dup_email.json()["detail"].lower()
+
+    dup_username = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "unique2@example.com",
+            "username": "UniqueUser",
+            "password": "Str0ng!Pass9",
+            "full_name": "Unique Three",
+        },
+    )
+    assert dup_username.status_code == 400
+    assert "username" in dup_username.json()["detail"].lower()

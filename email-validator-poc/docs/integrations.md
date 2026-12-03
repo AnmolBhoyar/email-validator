@@ -67,6 +67,34 @@ Security: HMAC signature header, retry with exponential backoff, disable on repe
 
 Pattern: customer stores Vali-Mail API key in ESP; ESP calls `/verify` or bulk.
 
+#### Email Activity (engagement telemetry)
+
+Real opens/clicks/replies come from your ESP, not from SMTP probes.
+
+1. **Send** campaigns through SendGrid / SES / Mailgun / etc.
+2. **Point ESP event webhooks** at `POST /api/v1/webhooks/engagement`  
+   Auth: `Authorization: Bearer <ENGAGEMENT_WEBHOOK_SECRET>`  
+   Body example:
+   ```json
+   {
+     "events": [
+       { "email": "a@b.com", "event_type": "open", "source": "sendgrid" },
+       { "email": "a@b.com", "event_type": "click", "source": "sendgrid" }
+     ]
+   }
+   ```
+3. **Score** via `POST /api/v1/services/activity` which aggregates stored events.
+
+POC modes (`ACTIVITY_PROVIDER` env):
+
+| Value | Behavior |
+|-------|----------|
+| `heuristic` | Mailbox-quality estimate only |
+| `demo_esp` | Simulated opens/clicks for presentations |
+| `blended` (default) | Demo/real ESP telemetry + mailbox heuristic |
+
+Production upgrade: map vendor webhook payloads (SendGrid Event Webhook, SNS, Mailgun) into the same `events[]` shape — keep Vali-Mail’s contract stable.
+
 ### 4.4 Auth & billing
 
 | System | Use |

@@ -55,11 +55,23 @@ export type DmarcResponse = {
   recommendations: string[];
 };
 
+export type ActivityTelemetry = {
+  opens: number;
+  clicks: number;
+  replies: number;
+  last_engagement_at: string | null;
+  source: string;
+};
+
 export type ActivityResponse = {
   email: string;
   activity_score: number;
   band: string;
   signals: string[];
+  recommendation?: string;
+  method?: string;
+  provider?: string;
+  telemetry?: ActivityTelemetry | null;
   validation_status: string;
   validation_score: number;
   disclaimer: string;
@@ -105,7 +117,7 @@ export async function runActivityEstimate(email: string): Promise<ActivityRespon
 }
 
 export async function verifyForScoring(email: string): Promise<VerifyResponse> {
-  return apiRequest("/api/v1/verify", {
+  return apiRequest("/api/v1/services/scoring", {
     method: "POST",
     body: JSON.stringify({ email }),
   });

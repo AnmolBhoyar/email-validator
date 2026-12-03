@@ -50,7 +50,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return "unknown"
 
     async def dispatch(self, request: Request, call_next) -> Response:
-        # Never rate-limit health / docs for ops
+        # Never rate-limit health / docs / CORS preflight
+        if request.method == "OPTIONS":
+            return await call_next(request)
         if request.url.path in {"/health", "/", "/docs", "/openapi.json", "/redoc"}:
             return await call_next(request)
 

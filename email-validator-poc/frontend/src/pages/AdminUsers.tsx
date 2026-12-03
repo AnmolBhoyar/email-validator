@@ -2,32 +2,41 @@ import { FormEvent, useEffect, useState } from "react";
 import {
   createUser,
   listUsers,
-  updateUser,
   type AuthUser,
   type UserRole,
 } from "../api/auth";
+import { AdminUserManageModal } from "../components/AdminUserManageModal";
 import { LoadingSpinner } from "../components/LoadingSpinner";
-import { useAuth } from "../auth/AuthContext";
+import { Modal } from "../components/Modal";
 
 export function AdminUsers() {
-  const { user: me } = useAuth();
   const [items, setItems] = useState<AuthUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const [createOpen, setCreateOpen] = useState(false);
   const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("user");
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
-  async function load() {
+  const [manageUser, setManageUser] = useState<AuthUser | null>(null);
+
+  async function load(options?: { clearMissingManage?: boolean }) {
     setLoading(true);
     setError(null);
     try {
       const data = await listUsers();
       setItems(data.items);
+      if (manageUser) {
+        const refreshed = data.items.find((u) => u.id === manageUser.id);
+        if (refreshed) setManageUser(refreshed);
+        else if (options?.clearMissingManage) setManageUser(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load users");
     } finally {
@@ -37,167 +46,143 @@ export function AdminUsers() {
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function openCreateModal() {
+    setCreateError(null);
+    setCreateOpen(true);
+  }
+
+  function closeCreateModal() {
+    if (creating) return;
+    setCreateOpen(false);
+    setCreateError(null);
+  }
+
+  function resetCreateForm() {
+    setFullName("");
+    setUsername("");
+    setEmail("");
+    setPassword("");
+    setRole("user");
+    setCreateError(null);
+  }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
     setCreating(true);
+    setCreateError(null);
     setMessage(null);
-    setError(null);
     try {
       await createUser({
         email: email.trim(),
+        username: username.trim(),
         password,
         full_name: fullName.trim(),
         role,
       });
-      setFullName("");
-      setEmail("");
-      setPassword("");
-      setRole("user");
+      resetCreateForm();
+      setCreateOpen(false);
       setMessage("User created");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Create failed");
+      setCreateError(err instanceof Error ? err.message : "Create failed");
     } finally {
       setCreating(false);
     }
   }
 
-  async function toggleActive(u: AuthUser) {
-    setError(null);
-    setMessage(null);
-    try {
-      await updateUser(u.id, { is_active: !u.is_active });
-      setMessage(`Updated ${u.email}`);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Update failed");
-    }
-  }
-
-  async function setUserRole(u: AuthUser, next: UserRole) {
-    setError(null);
-    setMessage(null);
-    try {
-      await updateUser(u.id, { role: next });
-      setMessage(`Role updated for ${u.email}`);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Update failed");
-    }
-  }
-
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
-      <header>
-        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--accent-dark)]">
-          Admin
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Users</h1>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--ink-mute)]">
-          Create accounts, assign Admin/User roles, and activate or disable access. This is not the
-          email-checking product — use “Open product workspace” for verify/bulk tools.
-        </p>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--accent-dark)]">
+            Provider
+          </p>
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Users</h1>
+          <p className="mt-2 max-w-2xl text-sm text-[var(--ink-mute)]">
+            Open a customer to assign plans, grant credits, enable services, or permanently delete
+            the account (archived for analytics).
+          </p>
+        </div>
+        <button type="button" className="btn-accent shrink-0" onClick={openCreateModal}>
+          Create user
+        </button>
       </header>
 
-      <section className="border border-[var(--line)] bg-[var(--bg-elevated)] p-6">
-        <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-[var(--ink-mute)]">
-          Create user
-        </h2>
-        <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={onCreate}>
-          <input
-            className="border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
-            placeholder="Full name"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            required
-          />
-          <input
-            className="border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
-            placeholder="Email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            className="border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
-            placeholder="Password (min 8)"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-          />
-          <select
-            className="border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
-            value={role}
-            onChange={(e) => setRole(e.target.value as UserRole)}
-          >
-            <option value="user">User</option>
-            <option value="admin">Admin</option>
-          </select>
-          <button type="submit" className="btn-accent md:col-span-2 justify-center" disabled={creating}>
-            {creating ? "Creating…" : "Create user"}
-          </button>
-        </form>
-      </section>
+      {error ? (
+        <div className="border border-[var(--bad)]/40 bg-[var(--bg-elevated)] px-4 py-3 text-sm text-[var(--bad)]">
+          {error}
+        </div>
+      ) : null}
+      {message ? (
+        <div className="border border-[var(--ok)]/40 bg-[var(--bg-elevated)] px-4 py-3 text-sm text-[var(--ok)]">
+          {message}
+        </div>
+      ) : null}
 
-      {error ? <p className="text-sm text-[var(--bad)]">{error}</p> : null}
-      {message ? <p className="text-sm text-[var(--ok)]">{message}</p> : null}
-
-      <section className="border border-[var(--line)] bg-[var(--bg-elevated)]">
-        <div className="border-b border-[var(--line)] px-6 py-4">
-          <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-[var(--ink-mute)]">
-            All users
-          </h2>
+      <section className="overflow-hidden border border-[var(--line)] bg-[var(--bg-elevated)]">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
+          <h2 className="section-title">All users</h2>
+          <p className="text-xs tabular-nums text-[var(--ink-mute)]">
+            {loading ? "…" : `${items.length} account${items.length === 1 ? "" : "s"}`}
+          </p>
         </div>
         {loading ? (
           <div className="p-8">
             <LoadingSpinner label="Loading users…" />
           </div>
+        ) : items.length === 0 ? (
+          <div className="px-5 py-10 text-sm text-[var(--ink-mute)]">No users yet.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="border-b border-[var(--line)] text-xs uppercase tracking-wide text-[var(--ink-mute)]">
+            <table className="w-full min-w-[720px] table-fixed text-left text-sm">
+              <colgroup>
+                <col className="w-[22%]" />
+                <col className="w-[16%]" />
+                <col className="w-[26%]" />
+                <col className="w-[10%]" />
+                <col className="w-[10%]" />
+                <col className="w-[10%]" />
+                <col className="w-[12%]" />
+              </colgroup>
+              <thead className="border-b border-[var(--line)] text-[10px] uppercase tracking-[0.12em] text-[var(--ink-mute)]">
                 <tr>
-                  <th className="px-6 py-3 font-semibold">Name</th>
-                  <th className="px-4 py-3 font-semibold">Email</th>
-                  <th className="px-4 py-3 font-semibold">Role</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Actions</th>
+                  <th className="px-5 py-3 font-semibold">Name</th>
+                  <th className="px-3 py-3 font-semibold">Username</th>
+                  <th className="px-3 py-3 font-semibold">Email</th>
+                  <th className="px-3 py-3 font-semibold">Plan</th>
+                  <th className="px-3 py-3 font-semibold">Role</th>
+                  <th className="px-3 py-3 font-semibold">Status</th>
+                  <th className="px-3 py-3 pr-5 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((u) => (
-                  <tr key={u.id} className="border-b border-[var(--line)] last:border-0">
-                    <td className="px-6 py-3 font-medium">{u.full_name}</td>
-                    <td className="px-4 py-3 text-[var(--ink-soft)]">{u.email}</td>
-                    <td className="px-4 py-3">
-                      <select
-                        className="border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs"
-                        value={u.role}
-                        disabled={u.id === me?.id}
-                        onChange={(e) => void setUserRole(u, e.target.value as UserRole)}
-                      >
-                        <option value="user">user</option>
-                        <option value="admin">admin</option>
-                      </select>
+                  <tr
+                    key={u.id}
+                    className="border-b border-[var(--line)] last:border-0 hover:bg-[var(--bg-soft)]/60"
+                  >
+                    <td className="truncate px-5 py-3 font-medium">{u.full_name}</td>
+                    <td className="truncate px-3 py-3 text-[var(--ink-soft)]">
+                      {u.username || "—"}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="truncate px-3 py-3 text-[var(--ink-soft)]">{u.email}</td>
+                    <td className="truncate px-3 py-3 capitalize">{u.plan || "free"}</td>
+                    <td className="truncate px-3 py-3 capitalize">{u.role}</td>
+                    <td className="px-3 py-3">
                       <span className={u.is_active ? "text-[var(--ok)]" : "text-[var(--bad)]"}>
                         {u.is_active ? "active" : "disabled"}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 pr-5 text-right">
                       <button
                         type="button"
-                        className="text-xs font-semibold underline disabled:opacity-40"
-                        disabled={u.id === me?.id}
-                        onClick={() => void toggleActive(u)}
+                        className="btn-secondary px-3 py-1.5 text-xs"
+                        onClick={() => setManageUser(u)}
                       >
-                        {u.is_active ? "Deactivate" : "Activate"}
+                        Manage
                       </button>
                     </td>
                   </tr>
@@ -207,6 +192,114 @@ export function AdminUsers() {
           </div>
         )}
       </section>
+
+      {manageUser ? (
+        <AdminUserManageModal
+          user={manageUser}
+          onClose={() => setManageUser(null)}
+          onUpdated={() => load()}
+          onDeleted={async () => {
+            setMessage(`Deleted ${manageUser.email} — archive retained in analytics`);
+            setManageUser(null);
+            await load({ clearMissingManage: true });
+          }}
+        />
+      ) : null}
+
+      <Modal
+        open={createOpen}
+        title="Create user"
+        subtitle="Add a customer or provider account"
+        onClose={closeCreateModal}
+        closeDisabled={creating}
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={closeCreateModal}
+              disabled={creating}
+            >
+              Cancel
+            </button>
+            <button type="submit" form="create-user-form" className="btn-accent" disabled={creating}>
+              {creating ? "Creating…" : "Create user"}
+            </button>
+          </div>
+        }
+      >
+        <form id="create-user-form" className="grid gap-4 sm:grid-cols-2" onSubmit={onCreate}>
+          <label className="block space-y-1.5 sm:col-span-2">
+            <span className="field-label">Full name</span>
+            <input
+              className="input"
+              placeholder="Full name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              required
+              minLength={2}
+              maxLength={120}
+              autoFocus
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="field-label">Username</span>
+            <input
+              className="input"
+              placeholder="Unique username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              minLength={3}
+              maxLength={30}
+              pattern="[A-Za-z][A-Za-z0-9._-]{2,29}"
+              title="3–30 chars; start with a letter; letters, numbers, . _ - only"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="field-label">Role</span>
+            <select
+              className="input"
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserRole)}
+            >
+              <option value="user">User (customer)</option>
+              <option value="admin">Admin (provider)</option>
+            </select>
+          </label>
+          <label className="block space-y-1.5 sm:col-span-2">
+            <span className="field-label">Email</span>
+            <input
+              className="input"
+              placeholder="Email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+          <label className="block space-y-1.5 sm:col-span-2">
+            <span className="field-label">Password</span>
+            <input
+              className="input"
+              placeholder="Strong password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={8}
+              maxLength={128}
+            />
+            <span className="field-hint">
+              8+ chars with upper, lower, number, and special character.
+            </span>
+          </label>
+          {createError ? (
+            <p className="sm:col-span-2 text-sm text-[var(--bad)]">{createError}</p>
+          ) : null}
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -1,19 +1,48 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.services.account_validation import (
+    validate_email_address_value,
+    validate_full_name,
+    validate_password,
+    validate_username,
+)
 
 
 StatusLiteral = Literal["valid", "invalid", "risky", "unknown"]
 RiskLiteral = Literal["low", "medium", "high", "unknown"]
 SmtpStatusLiteral = Literal["accepted", "rejected", "unknown", "blocked", "timeout", "skipped"]
 RoleLiteral = Literal["admin", "user"]
+PlanLiteral = Literal["free", "starter", "growth", "business"]
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
+    username: str = Field(..., min_length=3, max_length=30)
     password: str = Field(..., min_length=8, max_length=128)
-    full_name: str = Field(..., min_length=1, max_length=120)
+    full_name: str = Field(..., min_length=2, max_length=120)
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str) -> str:
+        return validate_username(v)
+
+    @field_validator("full_name")
+    @classmethod
+    def _full_name(cls, v: str) -> str:
+        return validate_full_name(v)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return validate_email_address_value(str(v))
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        return validate_password(v)
 
 
 class LoginRequest(BaseModel):
@@ -24,10 +53,14 @@ class LoginRequest(BaseModel):
 class UserPublic(BaseModel):
     id: int
     email: str
+    username: str = ""
     full_name: str
     role: RoleLiteral
+    plan: PlanLiteral = "free"
+    plan_period_start: datetime | None = None
     is_active: bool
     created_at: datetime
+    service_grants: dict[str, bool] | None = None
 
     model_config = {"from_attributes": True}
 
@@ -41,16 +74,53 @@ class TokenResponse(BaseModel):
 
 class AdminCreateUserRequest(BaseModel):
     email: EmailStr
+    username: str = Field(..., min_length=3, max_length=30)
     password: str = Field(..., min_length=8, max_length=128)
-    full_name: str = Field(..., min_length=1, max_length=120)
+    full_name: str = Field(..., min_length=2, max_length=120)
     role: RoleLiteral = "user"
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str) -> str:
+        return validate_username(v)
+
+    @field_validator("full_name")
+    @classmethod
+    def _full_name(cls, v: str) -> str:
+        return validate_full_name(v)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return validate_email_address_value(str(v))
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        return validate_password(v)
 
 
 class AdminUpdateUserRequest(BaseModel):
-    full_name: str | None = Field(None, min_length=1, max_length=120)
+    username: str | None = Field(None, min_length=3, max_length=30)
+    full_name: str | None = Field(None, min_length=2, max_length=120)
     role: RoleLiteral | None = None
     is_active: bool | None = None
     password: str | None = Field(None, min_length=8, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str | None) -> str | None:
+        return validate_username(v) if v is not None else v
+
+    @field_validator("full_name")
+    @classmethod
+    def _full_name(cls, v: str | None) -> str | None:
+        return validate_full_name(v) if v is not None else v
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str | None) -> str | None:
+        return validate_password(v) if v is not None else v
 
 
 class UsersListResponse(BaseModel):
@@ -88,6 +158,188 @@ class AdminSessionItem(BaseModel):
 class AdminSessionsResponse(BaseModel):
     items: list[AdminSessionItem]
     total: int
+
+
+class CreditPackInfo(BaseModel):
+    id: str
+    name: str
+    credits: int
+    price_usd: float = 0
+    per_credit_usd: float = 0
+    blurb: str = ""
+    popular: bool = False
+
+
+class PlanInfo(BaseModel):
+    id: str
+    name: str
+    monthly_credits: int
+    price_usd: float = 0
+    blurb: str = ""
+    popular: bool = False
+    features: list[str] = []
+
+
+class ServiceCatalogItem(BaseModel):
+    id: str
+    name: str
+    group: str
+
+
+class CreditsMeResponse(BaseModel):
+    balance: int
+    plan: PlanLiteral
+    plan_period_start: datetime | None = None
+    plan_period_days: int
+    refund_unknown: bool
+    prices: dict[str, int]
+    packs: list[CreditPackInfo]
+    plans: list[PlanInfo]
+    service_grants: dict[str, bool]
+    service_catalog: list[ServiceCatalogItem]
+
+
+class AdminServiceGrantsRequest(BaseModel):
+    grants: dict[str, bool]
+
+
+class AdminServiceGrantsResponse(BaseModel):
+    user_id: int
+    email: str
+    grants: dict[str, bool]
+    catalog: list[ServiceCatalogItem]
+
+
+class AdminAnalyticsInsight(BaseModel):
+    severity: Literal["info", "positive", "warning", "critical"]
+    title: str
+    detail: str
+
+
+class DeletedUserPublic(BaseModel):
+    id: int
+    former_user_id: int
+    email: str
+    username: str
+    full_name: str
+    role: RoleLiteral
+    plan: PlanLiteral = "free"
+    account_created_at: datetime | None = None
+    deleted_at: datetime
+    deleted_by_admin_email: str | None = None
+    reason: str | None = None
+    verification_count: int = 0
+    bulk_job_count: int = 0
+    credits_spent: int = 0
+    credits_granted: int = 0
+    credits_refunded: int = 0
+    balance_at_deletion: int = 0
+    status_distribution: dict[str, int] = {}
+
+
+class DeletedUsersListResponse(BaseModel):
+    items: list[DeletedUserPublic]
+    total: int
+
+
+class AdminDeleteUserRequest(BaseModel):
+    reason: str | None = Field(None, max_length=255)
+
+
+class AdminDeleteUserResponse(BaseModel):
+    message: str
+    deleted: DeletedUserPublic
+
+
+class AdminAnalyticsResponse(BaseModel):
+    total_users: int
+    end_users: int
+    deleted_users_total: int = 0
+    users_ever: int = 0
+    active_users_7d: int
+    new_users_14d: int
+    verifications_total: int
+    verifications_14d: int
+    bulk_jobs_total: int
+    bulk_jobs_14d: int
+    credits_spent_total: int
+    credits_granted_total: int
+    credits_refunded_total: int
+    credits_in_wallets: int
+    avg_credits_per_user: float
+    utilization_rate: float
+    paid_plan_percent: float
+    valid_rate: float
+    invalid_rate: float
+    risky_rate: float
+    unknown_rate: float
+    plan_distribution: dict[str, int]
+    status_distribution: dict[str, int]
+    activity_14d: list[dict[str, Any]]
+    credits_burn_14d: list[dict[str, Any]]
+    top_services: list[dict[str, Any]]
+    recent_deletions: list[DeletedUserPublic] = []
+    insights: list[AdminAnalyticsInsight]
+
+
+class CreditLedgerItem(BaseModel):
+    id: int
+    delta: int
+    balance_after: int
+    reason: str
+    service_key: str | None
+    ref_id: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class CreditLedgerResponse(BaseModel):
+    items: list[CreditLedgerItem]
+    total: int
+    page: int
+    page_size: int
+    balance: int
+
+
+class AdminQueryUserResult(BaseModel):
+    user: UserPublic
+    balance: int
+    grants: dict[str, bool]
+    verification_count: int
+    bulk_job_count: int
+    recent_ledger: list[CreditLedgerItem]
+
+
+class AdminQueryResponse(BaseModel):
+    query: str
+    matched: bool
+    result: AdminQueryUserResult | None = None
+    message: str | None = None
+
+
+class AdminCreditGrantRequest(BaseModel):
+    user_id: int
+    amount: int = Field(..., gt=0, le=1_000_000)
+    note: str = Field(default="Admin top-up", max_length=255)
+
+
+class AdminCreditPackGrantRequest(BaseModel):
+    user_id: int
+    pack_id: str = Field(..., min_length=1, max_length=32)
+
+
+class AdminAssignPlanRequest(BaseModel):
+    user_id: int
+    plan_id: PlanLiteral
+    grant_credits: bool = True
+
+
+class AdminCreditGrantResponse(BaseModel):
+    user_id: int
+    balance: int
+    message: str
+    plan: PlanLiteral | None = None
 
 
 class VerifyRequest(BaseModel):

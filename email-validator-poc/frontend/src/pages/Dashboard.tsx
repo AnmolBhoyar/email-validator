@@ -11,11 +11,14 @@ import {
 } from "recharts";
 import { getStats } from "../api/client";
 import { EmptyState } from "../components/EmptyState";
+import { KpiGrid, KpiTile, type KpiTone } from "../components/KpiTile";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { StatusBadge } from "../components/StatusBadge";
+import { useCredits } from "../credits/CreditsContext";
 import type { StatsResponse } from "../types";
 
 export function Dashboard() {
+  const { hasService } = useCredits();
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function Dashboard() {
 
   if (error) {
     return (
-      <div className="border border-rose-300 bg-rose-50 px-5 py-4 text-rose-800">
+      <div className="border border-[var(--bad)]/40 bg-[var(--bg-elevated)] px-5 py-4 text-[var(--bad)]">
         <p className="font-semibold">Could not load overview</p>
         <p className="mt-1 text-sm">{error}</p>
       </div>
@@ -70,10 +73,34 @@ export function Dashboard() {
   }
 
   const mix = [
-    { label: "Valid", value: stats.valid_count, pct: stats.valid_percent, color: "bg-emerald-600" },
-    { label: "Invalid", value: stats.invalid_count, pct: stats.invalid_percent, color: "bg-rose-600" },
-    { label: "Risky", value: stats.risky_count, pct: stats.risky_percent, color: "bg-amber-500" },
-    { label: "Unknown", value: stats.unknown_count, pct: stats.unknown_percent, color: "bg-zinc-400" },
+    {
+      label: "Valid",
+      value: stats.valid_count,
+      pct: stats.valid_percent,
+      color: "bg-emerald-600",
+      tone: "good" as KpiTone,
+    },
+    {
+      label: "Invalid",
+      value: stats.invalid_count,
+      pct: stats.invalid_percent,
+      color: "bg-rose-600",
+      tone: "bad" as KpiTone,
+    },
+    {
+      label: "Risky",
+      value: stats.risky_count,
+      pct: stats.risky_percent,
+      color: "bg-amber-500",
+      tone: "warn" as KpiTone,
+    },
+    {
+      label: "Unknown",
+      value: stats.unknown_count,
+      pct: stats.unknown_percent,
+      color: "bg-zinc-400",
+      tone: "neutral" as KpiTone,
+    },
   ];
 
   return (
@@ -93,9 +120,19 @@ export function Dashboard() {
             SMTP probing, enrichment metadata, and explainable scores.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link to="/verify" className="btn-accent">
-              Verify an address
-            </Link>
+            {hasService("verify") ? (
+              <Link to="/verify" className="btn-accent">
+                Verify an address
+              </Link>
+            ) : hasService("bulk") ? (
+              <Link to="/bulk" className="btn-accent">
+                Bulk verify
+              </Link>
+            ) : (
+              <Link to="/services" className="btn-accent">
+                View enabled services
+              </Link>
+            )}
             <Link to="/services" className="btn-secondary">
               Browse services
             </Link>
@@ -124,15 +161,18 @@ export function Dashboard() {
               ) : null
             )}
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {mix.map((item) => (
-              <div key={item.label} className="text-sm">
-                <p className="text-ink-mute">{item.label}</p>
-                <p className="font-semibold tabular-nums">
-                  {item.value} <span className="text-ink-mute">({item.pct}%)</span>
-                </p>
-              </div>
-            ))}
+          <div className="mt-4">
+            <KpiGrid cols={2}>
+              {mix.map((item) => (
+                <KpiTile
+                  key={item.label}
+                  label={item.label}
+                  value={item.value}
+                  hint={`${item.pct}%`}
+                  tone={item.tone}
+                />
+              ))}
+            </KpiGrid>
           </div>
         </div>
       </section>

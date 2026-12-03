@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     smtp_max_mx_attempts: int = 3
     rate_limit_per_minute: int = 120
     app_name: str = "Vali-Mail"
-    app_version: str = "1.4.0"
+    app_version: str = "1.7.0"
 
     # Auth / JWT
     jwt_secret: str = "vali-mail-dev-secret-change-me"
@@ -58,6 +58,36 @@ class Settings(BaseSettings):
     data_encryption_key: str = "vali-mail-data-key-change-me"
     # Default false = even admins only see their own verification/bulk PII
     privacy_admin_can_view_all: bool = False
+
+    # Credits
+    welcome_credits: int = 50
+    seed_admin_credits: int = 10_000
+    # PAYG top-up packs (admin-granted until Stripe)
+    credit_pack_100: int = 100
+    credit_pack_500: int = 500
+    credit_pack_2000: int = 2000
+    credit_pack_10000: int = 10_000
+    # Named monthly plans (allotment granted on assign / monthly refill)
+    plan_free_credits: int = 100
+    plan_starter_credits: int = 2_000
+    plan_growth_credits: int = 10_000
+    plan_business_credits: int = 25_000
+    plan_period_days: int = 30
+    # Fair billing: do not keep charges for inconclusive verify results
+    credit_refund_unknown: bool = True
+    credit_cost_verify: int = 1
+    credit_cost_bulk_row: int = 1
+    credit_cost_finder: int = 2
+    credit_cost_activity: int = 1
+    credit_cost_server_test: int = 1
+    credit_cost_dmarc: int = 1
+    credit_cost_blacklist: int = 1
+
+    # Email activity / ESP engagement
+    # heuristic | demo_esp | blended
+    activity_provider: str = "blended"
+    # Shared secret for ESP webhook ingestion (Authorization: Bearer … or X-Webhook-Secret)
+    engagement_webhook_secret: str = "vali-mail-engagement-webhook-dev"
 
 
 @lru_cache

@@ -1,7 +1,9 @@
 import { FormEvent, useState } from "react";
+import { Link } from "react-router-dom";
 import { verifyEmail } from "../api/client";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { StatusBadge } from "../components/StatusBadge";
+import { useCredits } from "../credits/CreditsContext";
 import type { VerifyResponse } from "../types";
 
 function display(value: string | number | boolean | null | undefined): string {
@@ -35,6 +37,7 @@ function Meta({
 }
 
 export function Verify() {
+  const { outOfCredits, refresh: refreshCredits } = useCredits();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,14 +45,16 @@ export function Verify() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!email.trim() || loading) return;
+    if (!email.trim() || loading || outOfCredits) return;
     setLoading(true);
     setError(null);
     try {
       setResult(await verifyEmail(email.trim()));
+      await refreshCredits();
     } catch (err) {
       setResult(null);
       setError(err instanceof Error ? err.message : "Verification failed");
+      await refreshCredits();
     } finally {
       setLoading(false);
     }
@@ -90,11 +95,19 @@ export function Verify() {
           <button
             type="submit"
             className="btn-accent shrink-0 sm:min-w-[140px]"
-            disabled={loading || !email.trim()}
+            disabled={loading || !email.trim() || outOfCredits}
           >
-            {loading ? "Working..." : "Verify"}
+            {loading ? "Working..." : outOfCredits ? "Out of credits" : "Verify"}
           </button>
         </div>
+        {outOfCredits ? (
+          <p className="mt-4 border border-[var(--bad)] px-4 py-3 text-sm text-[var(--bad)]">
+            Wallet empty — verification paused.{" "}
+            <Link className="underline" to="/credits">
+              View credits
+            </Link>
+          </p>
+        ) : null}
         {loading ? (
           <div className="mt-4">
             <LoadingSpinner label="Running validation pipeline..." />
@@ -177,7 +190,7 @@ export function Verify() {
             </div>
 
             {result.did_you_mean ? (
-              <div className="border-t border-line bg-amber-50 px-5 py-3 text-sm text-amber-900">
+              <div className="border-t border-line bg-accent-soft px-5 py-3 text-sm text-ink">
                 Possible typo. Try{" "}
                 <button
                   type="button"

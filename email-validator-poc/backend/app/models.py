@@ -35,15 +35,30 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         UniqueConstraint("email", name="uq_users_email"),
+        UniqueConstraint("username", name="uq_users_username"),
         CheckConstraint("role IN ('admin', 'user')", name="ck_users_role"),
+        CheckConstraint(
+            "plan IN ('free', 'starter', 'growth', 'business')",
+            name="ck_users_plan",
+        ),
         Index("ix_users_role", "role"),
+        Index("ix_users_plan", "plan"),
+        Index("ix_users_username", "username"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
+    username: Mapped[str] = mapped_column(String(30), nullable=False, default="")
     full_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
+    plan: Mapped[str] = mapped_column(String(32), nullable=False, default="free")
+    plan_period_start: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    # JSON object of service_id -> bool; null means all default-enabled
+    service_grants: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -67,6 +82,99 @@ class User(Base):
         back_populates="owner",
         passive_deletes=True,
     )
+    credit_wallet: Mapped[CreditWallet | None] = relationship(
+        "CreditWallet",
+        back_populates="user",
+        uselist=False,
+        passive_deletes=True,
+    )
+    credit_ledger: Mapped[list[CreditLedger]] = relationship(
+        "CreditLedger",
+        back_populates="user",
+        passive_deletes=True,
+    )
+
+
+class EngagementEvent(Base):
+    """ESP engagement telemetry (opens/clicks/replies) keyed by blind index."""
+
+    __tablename__ = "engagement_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('open', 'click', 'reply', 'bounce', 'delivered', 'unsubscribe')",
+            name="ck_engagement_events_type",
+        ),
+        Index("ix_engagement_events_blind_occurred", "email_blind_index", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email_blind_index: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    email_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False, default="webhook")
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=_utcnow,
+        nullable=False,
+    )
+    meta_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=_utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class CreditWallet(Base):
+    __tablename__ = "credit_wallets"
+    __table_args__ = (
+        CheckConstraint("balance >= 0", name="ck_credit_wallets_balance_nonneg"),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=_utcnow,
+        server_default=func.now(),
+        onupdate=_utcnow,
+        nullable=False,
+    )
+
+    user: Mapped[User] = relationship("User", back_populates="credit_wallet")
+
+
+class CreditLedger(Base):
+    __tablename__ = "credit_ledger"
+    __table_args__ = (
+        Index("ix_credit_ledger_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(255), nullable=False)
+    service_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ref_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=_utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped[User] = relationship("User", back_populates="credit_ledger")
 
 
 class AuthSession(Base):
@@ -202,3 +310,40 @@ class Verification(Base):
 
     owner: Mapped[User | None] = relationship("User", back_populates="verifications")
     bulk_job: Mapped[BulkJob | None] = relationship("BulkJob", back_populates="verifications")
+
+
+class DeletedUser(Base):
+    """Immutable archive of a fully removed account — keeps analytics/history."""
+
+    __tablename__ = "deleted_users"
+    __table_args__ = (
+        Index("ix_deleted_users_deleted_at", "deleted_at"),
+        Index("ix_deleted_users_former_user_id", "former_user_id"),
+        Index("ix_deleted_users_email", "email"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    former_user_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    username: Mapped[str] = mapped_column(String(30), nullable=False, default="")
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
+    plan: Mapped[str] = mapped_column(String(32), nullable=False, default="free")
+    account_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=_utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
+    deleted_by_admin_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deleted_by_admin_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    verification_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bulk_job_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    credits_spent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    credits_granted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    credits_refunded: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    balance_at_deletion: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # JSON: status_distribution, activity_by_day, credits_by_day, top_services
+    metrics_json: Mapped[str | None] = mapped_column(Text, nullable=True)

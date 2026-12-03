@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { BlacklistResponse, runBlacklistCheck } from "../../api/services";
+import { KpiGrid, KpiTile } from "../../components/KpiTile";
 import { LoadingSpinner } from "../../components/LoadingSpinner";
 import { ServiceShell } from "../../components/ServiceShell";
 
@@ -55,10 +56,12 @@ export function BlacklistMonitor() {
               {result.ip ? ` · IP ${result.ip}` : ""}
               {result.resolved_from ? ` (resolved from ${result.resolved_from})` : ""}
             </p>
-            <div className="mt-4 grid grid-cols-3 gap-3">
-              <Stat label="Listed" value={result.listed_count} tone="rose" />
-              <Stat label="Clean" value={result.clean.length} tone="emerald" />
-              <Stat label="Unknown" value={result.unknown.length} tone="slate" />
+            <div className="mt-4">
+              <KpiGrid cols={3}>
+                <KpiTile label="Listed" value={result.listed_count} tone="bad" />
+                <KpiTile label="Clean" value={result.clean.length} tone="good" />
+                <KpiTile label="Unknown" value={result.unknown.length} />
+              </KpiGrid>
             </div>
           </div>
 
@@ -95,16 +98,3 @@ export function BlacklistMonitor() {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
-  const colors: Record<string, string> = {
-    rose: "bg-rose-50 text-rose-800",
-    emerald: "bg-emerald-50 text-emerald-800",
-    slate: "bg-slate-50 text-slate-800",
-  };
-  return (
-    <div className={`rounded-2xl px-3 py-3 text-center ${colors[tone]}`}>
-      <p className="text-xs font-semibold uppercase tracking-wide opacity-70">{label}</p>
-      <p className="font-display text-2xl font-bold">{value}</p>
-    </div>
-  );
-}

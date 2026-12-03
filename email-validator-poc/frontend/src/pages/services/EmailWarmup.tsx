@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { KpiGrid, KpiTile } from "../../components/KpiTile";
 import { ServiceShell } from "../../components/ServiceShell";
 
 const PLAN = [
@@ -45,11 +46,11 @@ export function EmailWarmup() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Metric label="Planned sends / day" value={String(current.send)} />
-          <Metric label="Phase" value={current.label} />
-          <Metric label="Simulated reputation" value={`${current.reputation}%`} />
-        </div>
+        <KpiGrid cols={3}>
+          <KpiTile label="Planned sends / day" value={String(current.send)} tone="accent" />
+          <KpiTile label="Phase" value={current.label} />
+          <KpiTile label="Simulated reputation" value={`${current.reputation}%`} tone="good" />
+        </KpiGrid>
 
         <div className="h-3 overflow-hidden rounded-full bg-slate-100">
           <div
@@ -108,11 +109,3 @@ export function EmailWarmup() {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-slate-50 px-4 py-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 font-display text-xl font-bold text-slate-900">{value}</p>
-    </div>
-  );
-}

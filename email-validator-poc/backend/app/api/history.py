@@ -3,7 +3,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import require_end_user
 from app.models import User, Verification
 from app.schemas import HistoryItem, HistoryResponse
 from app.services.persistence import verification_to_history_item
@@ -20,7 +20,7 @@ def get_history(
     search: str | None = Query(None),
     status: str | None = Query(None),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_end_user),
 ) -> HistoryResponse:
     query = apply_owner_scope(db.query(Verification), user, Verification.user_id)
 

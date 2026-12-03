@@ -6,7 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import require_end_user
 from app.models import User, Verification
 from app.schemas import HistoryItem, StatsResponse
 from app.services.persistence import verification_to_history_item
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/v1", tags=["stats"])
 @router.get("/stats", response_model=StatsResponse)
 def get_stats(
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_end_user),
 ) -> StatsResponse:
     base = apply_owner_scope(db.query(Verification), user, Verification.user_id)
     total = base.with_entities(func.count(Verification.id)).scalar() or 0

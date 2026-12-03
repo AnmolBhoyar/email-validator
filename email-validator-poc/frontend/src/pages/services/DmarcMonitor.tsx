@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { DmarcResponse, runDmarcCheck } from "../../api/services";
+import { KpiGrid, KpiTile } from "../../components/KpiTile";
 import { LoadingSpinner } from "../../components/LoadingSpinner";
 import { ServiceShell } from "../../components/ServiceShell";
 
@@ -56,15 +57,16 @@ export function DmarcMonitor() {
                 {result.present ? "DMARC present" : "DMARC missing"}
               </span>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {["p", "sp", "pct", "rua"].map((key) => (
-                <div key={key} className="rounded-xl bg-slate-50 px-3 py-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{key}</p>
-                  <p className="mt-1 break-all text-sm font-medium text-slate-800">
-                    {result.policy?.[key] || "—"}
-                  </p>
-                </div>
-              ))}
+            <div className="mt-4">
+              <KpiGrid cols={4}>
+                {["p", "sp", "pct", "rua"].map((key) => (
+                  <KpiTile
+                    key={key}
+                    label={key}
+                    value={result.policy?.[key] || "—"}
+                  />
+                ))}
+              </KpiGrid>
             </div>
           </div>
 

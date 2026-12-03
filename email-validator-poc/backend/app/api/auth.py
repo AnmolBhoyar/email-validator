@@ -8,12 +8,18 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models import AuthSession, User
 from app.schemas import LoginRequest, RegisterRequest, TokenResponse, UserPublic
+from app.services.account_validation import (
+    assert_unique_email,
+    assert_unique_username,
+)
+from app.services.credits import ensure_wallet_for_new_user
 from app.services.security import (
     create_access_token,
     hash_password,
     new_session_ids,
     verify_password,
 )
+from app.services.users_public import user_to_public
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -53,7 +59,7 @@ def _issue_session(db: Session, user: User, request: Request) -> TokenResponse:
     )
     return TokenResponse(
         access_token=token,
-        user=UserPublic.model_validate(user),
+        user=user_to_public(user),
         session_id=session_id,
     )
 
@@ -64,13 +70,16 @@ def register(
     request: Request,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
-    email = payload.email.lower().strip()
-    if db.query(User).filter(User.email == email).first():
-        raise HTTPException(status_code=400, detail="Email is already registered")
+    email = payload.email  # already normalized by schema validator
+    username = payload.username
+    full_name = payload.full_name
+    assert_unique_email(db, email)
+    assert_unique_username(db, username)
 
     user = User(
         email=email,
-        full_name=payload.full_name.strip(),
+        username=username,
+        full_name=full_name,
         password_hash=hash_password(payload.password),
         role="user",
         is_active=True,
@@ -78,6 +87,7 @@ def register(
     db.add(user)
     db.commit()
     db.refresh(user)
+    ensure_wallet_for_new_user(db, user, is_seed_admin=False)
     return _issue_session(db, user, request)
 
 
@@ -98,7 +108,7 @@ def login(
 
 @router.get("/me", response_model=UserPublic)
 def me(user: User = Depends(get_current_user)) -> UserPublic:
-    return UserPublic.model_validate(user)
+    return user_to_public(user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import require_service
 from app.models import User
 from app.schemas import (
     CatchAllCheck,
@@ -16,6 +16,7 @@ from app.schemas import (
     VerifyRequest,
     VerifyResponse,
 )
+from app.services.credits import cost_for, debit, refund_unknown
 from app.services.persistence import save_verification
 from app.services.validator import validate_email_address
 
@@ -26,14 +27,27 @@ router = APIRouter(prefix="/api/v1", tags=["verify"])
 def verify_email(
     payload: VerifyRequest,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_service("verify")),
 ) -> VerifyResponse:
     email = (payload.email or "").strip()
     if not email:
         raise HTTPException(status_code=400, detail="Email address is required")
 
+    cost = cost_for("verify")
+    debit(db, user, cost, service_key="verify", reason="Single email verify")
+
     result = validate_email_address(email)
     save_verification(db, result, user_id=user.id)
+
+    # Fair billing: inconclusive results are free
+    if result.status == "unknown":
+        refund_unknown(
+            db,
+            user,
+            cost,
+            reason="Refund: unknown verify result",
+            ref_id=result.normalized_email or result.email,
+        )
 
     checks = result.checks
     return VerifyResponse(

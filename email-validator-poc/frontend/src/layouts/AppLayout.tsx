@@ -1,20 +1,26 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { CurrencySelect } from "../components/CurrencySelect";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useAuth } from "../auth/AuthContext";
+import { useCredits } from "../credits/CreditsContext";
 
 const NAV = [
-  { to: "/", label: "Overview", end: true },
-  { to: "/services", label: "Services" },
-  { to: "/verify", label: "Verify" },
-  { to: "/bulk", label: "Bulk" },
-  { to: "/history", label: "History" },
-  { to: "/api-docs", label: "API" },
+  { to: "/", label: "Overview", end: true, service: null as string | null },
+  { to: "/services", label: "Services", end: false, service: null },
+  { to: "/verify", label: "Verify", end: false, service: "verify" },
+  { to: "/bulk", label: "Bulk", end: false, service: "bulk" },
+  { to: "/history", label: "History", end: false, service: null },
+  { to: "/pricing", label: "Pricing", end: false, service: null },
+  { to: "/credits", label: "Wallet", end: false, service: null },
+  { to: "/api-docs", label: "API", end: false, service: null },
 ];
 
 export function AppLayout() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, logout } = useAuth();
+  const { balance, plan, outOfCredits, hasService } = useCredits();
   const navigate = useNavigate();
+  const navItems = NAV.filter((item) => !item.service || hasService(item.service));
 
   function onLogout() {
     logout();
@@ -41,7 +47,7 @@ export function AppLayout() {
           </NavLink>
 
           <nav className="hidden items-center gap-0.5 lg:flex">
-            {NAV.map((item) => (
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -68,18 +74,27 @@ export function AppLayout() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <CurrencySelect compact className="hidden md:inline-flex" />
+            <NavLink
+              to="/credits"
+              className={[
+                "hidden border px-2.5 py-1.5 text-xs font-bold sm:inline-flex",
+                outOfCredits
+                  ? "border-[var(--bad)] text-[var(--bad)]"
+                  : "border-[var(--line)] text-[var(--ink)]",
+              ].join(" ")}
+            >
+              {plan ? `${plan} · ` : ""}
+              {balance ?? "—"} credits
+            </NavLink>
             <div className="hidden text-right sm:block">
               <p className="text-xs font-semibold leading-tight">{user?.full_name}</p>
               <p className="text-[10px] uppercase tracking-wide text-[var(--ink-mute)]">
                 {user?.role}
+                {plan ? ` · ${plan}` : ""}
               </p>
             </div>
             <ThemeToggle />
-            {isAdmin ? (
-              <NavLink to="/admin" className="btn-secondary hidden sm:inline-flex">
-                Admin console
-              </NavLink>
-            ) : null}
             <button type="button" className="btn-accent hidden sm:inline-flex" onClick={onLogout}>
               Log out
             </button>
@@ -87,7 +102,8 @@ export function AppLayout() {
         </div>
 
         <div className="shell flex gap-1 overflow-x-auto pb-3 lg:hidden">
-          {NAV.map((item) => (
+          <CurrencySelect compact />
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -104,14 +120,6 @@ export function AppLayout() {
               {item.label}
             </NavLink>
           ))}
-          {isAdmin ? (
-            <NavLink
-              to="/admin"
-              className="whitespace-nowrap border border-[var(--line)] px-3 py-1.5 text-xs font-semibold"
-            >
-              Admin
-            </NavLink>
-          ) : null}
           <button
             type="button"
             className="whitespace-nowrap border border-[var(--line)] px-3 py-1.5 text-xs font-semibold"

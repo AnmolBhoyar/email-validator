@@ -29,6 +29,17 @@ export default {
       maxWidth: {
         shell: "1120px",
       },
+      borderRadius: {
+        sm: "var(--radius-sm)",
+        DEFAULT: "var(--radius)",
+        md: "var(--radius)",
+        lg: "var(--radius-lg)",
+        xl: "var(--radius-xl)",
+      },
+      boxShadow: {
+        soft: "var(--shadow)",
+        lift: "var(--shadow-lg)",
+      },
       keyframes: {
         rise: {
           "0%": { opacity: "0", transform: "translateY(10px)" },

@@ -48,7 +48,8 @@ Status legend: **Live** (in POC) · **Beta** (partial) · **Planned** · **Futur
 | Email Validation | Live | `/verify` | `/api/v1/verify` |
 | Email Scoring | Live | `/services/scoring` | verify-based |
 | Email Finder | Live | `/services/finder` | `/services/finder` |
-| Email Activity | Live | `/services/activity` | `/services/activity` |
+| Email Activity | Live | `/services/activity` | Heuristic + demo/real ESP telemetry |
+| Engagement webhook | Live | `POST /webhooks/engagement` | Ingest opens/clicks/replies |
 | Email Warmup planner | Live | `/services/warmup` | UI guidance |
 | Inbox Placement simulator | Live | `/services/placement` | simulated signals |
 | Email Server Testing | Live | `/services/server-test` | `/services/server-test` |
@@ -85,7 +86,14 @@ Status legend: **Live** (in POC) · **Beta** (partial) · **Planned** · **Futur
 | Roles admin / user | Live | RBAC on API + UI |
 | Per-user data isolation | Live | Privacy-first scoping |
 | PII encryption at rest | Live | Fernet + blind index |
-| Admin user management | Live | `/admin/users` |
+| Per-user credit wallet | Live | Hard stop at 0 (HTTP 402) |
+| Named plans (Free→Business) | Live | Admin assign + monthly refill |
+| Fair billing (unknown free) | Live | Verify + bulk refund |
+| Per-user service grants | Live | Admin enables product services |
+| Admin provider console | Live | Monitoring / Users / Plans / Analytics / Queries |
+| Admin blocked from product suite | Live | Admins are providers, not consumers |
+| Admin credit top-up / packs | Live | `/admin/plans` |
+| Admin user management | Live | `/admin/users` + service grants |
 | API keys | Planned | |
 | Org / team roles | Future | |
 | Audit log | Planned | |

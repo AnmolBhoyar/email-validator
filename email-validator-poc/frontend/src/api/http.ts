@@ -30,7 +30,15 @@ export async function apiRequest<T>(path: string, options?: RequestInit): Promis
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError(
+      `Cannot reach API at ${API_BASE}. Is the backend running on port 8000?`,
+      0
+    );
+  }
   if (!response.ok) {
     let detail: string = "Request failed";
     try {
@@ -47,6 +55,13 @@ export async function apiRequest<T>(path: string, options?: RequestInit): Promis
       if (!window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/register")) {
         window.location.assign("/login");
       }
+    }
+    if (response.status === 402) {
+      const msg =
+        typeof detail === "string" && detail
+          ? detail
+          : "Out of credits. Services are paused until your wallet is topped up.";
+      throw new ApiError(msg, 402);
     }
     throw new ApiError(typeof detail === "string" ? detail : "Request failed", response.status);
   }

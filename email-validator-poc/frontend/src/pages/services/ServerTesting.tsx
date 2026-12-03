@@ -1,5 +1,6 @@
 import { FormEvent, type ReactNode, useState } from "react";
 import { ServerTestResponse, runServerTest } from "../../api/services";
+import { KpiTile } from "../../components/KpiTile";
 import { LoadingSpinner } from "../../components/LoadingSpinner";
 import { ServiceShell } from "../../components/ServiceShell";
 
@@ -72,12 +73,12 @@ export function ServerTesting() {
                 <Pill ok={result.dmarc.ok} label="DMARC" />
               </div>
             </div>
-            <div className="rounded-2xl bg-accent-soft px-5 py-3 text-center">
-              <p className="text-xs font-semibold uppercase tracking-wide text-accent-dark">Auth grade</p>
-              <p className="font-display text-3xl font-bold text-ink">
-                {result.grade} · {result.score}
-              </p>
-            </div>
+            <KpiTile
+              label="Auth grade"
+              value={`${result.grade} · ${result.score}`}
+              tone="accent"
+              className="w-auto min-w-[8.5rem]"
+            />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">

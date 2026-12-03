@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { fetchAdminOverview, type AdminOverview } from "../../api/auth";
+import { KpiGrid, KpiTile } from "../../components/KpiTile";
 import { LoadingSpinner } from "../../components/LoadingSpinner";
 
 export function AdminOverviewPage() {
@@ -63,16 +64,11 @@ export function AdminOverviewPage() {
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <KpiGrid cols={4}>
         {cards.map((card) => (
-          <div key={card.label} className="border border-[var(--line)] bg-[var(--bg-elevated)] p-4">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ink-mute)]">
-              {card.label}
-            </p>
-            <p className="mt-2 font-display text-3xl font-bold">{card.value}</p>
-          </div>
+          <KpiTile key={card.label} label={card.label} value={card.value.toLocaleString()} />
         ))}
-      </div>
+      </KpiGrid>
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="border border-[var(--line)] bg-[var(--bg-elevated)] p-5">

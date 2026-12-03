@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import admin, auth, bulk, history, services, stats, verify
+from app.api import admin, auth, bulk, credits, history, services, stats, verify, webhooks
 from app.config import get_settings
 from app.database import check_database, database_backend_label, init_db
 from app.middleware import RateLimitMiddleware, RequestContextMiddleware
@@ -67,7 +67,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(allowed_origins),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["X-Request-ID", "X-Response-Time-ms", "Retry-After"],
 )
@@ -76,11 +76,13 @@ app.add_middleware(RequestContextMiddleware)
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(credits.router)
 app.include_router(verify.router)
 app.include_router(bulk.router)
 app.include_router(history.router)
 app.include_router(stats.router)
 app.include_router(services.router)
+app.include_router(webhooks.router)
 
 
 @app.exception_handler(RequestValidationError)

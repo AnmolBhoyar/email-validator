@@ -4,11 +4,14 @@ import {
   downloadBulkResults,
   getBulkJob,
 } from "../api/client";
+import { KpiGrid, KpiTile } from "../components/KpiTile";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { StatusBadge } from "../components/StatusBadge";
+import { useCredits } from "../credits/CreditsContext";
 import type { BulkJobStatusResponse } from "../types";
 
 export function BulkVerify() {
+  const { outOfCredits, refresh: refreshCredits } = useCredits();
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -42,17 +45,19 @@ export function BulkVerify() {
   }
 
   async function onStart() {
-    if (!file || submitting) return;
+    if (!file || submitting || outOfCredits) return;
     setSubmitting(true);
     setError(null);
     setJob(null);
     try {
       const created = await createBulkJob(file);
+      await refreshCredits();
       const initial = await getBulkJob(created.job_id);
       setJob(initial);
       startPolling(created.job_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
+      await refreshCredits();
     } finally {
       setSubmitting(false);
     }
@@ -101,11 +106,11 @@ export function BulkVerify() {
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
       >
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 px-6 py-10 text-center">
-          <p className="font-display text-lg font-semibold text-slate-800">
+        <div className="flex flex-col items-center justify-center border border-dashed border-line bg-surface-soft px-6 py-10 text-center">
+          <p className="font-display text-lg font-semibold text-ink">
             Drag & drop CSV here
           </p>
-          <p className="mt-1 text-sm text-slate-500">or choose a file from disk</p>
+          <p className="mt-1 text-sm text-ink-mute">or choose a file from disk</p>
           <button
             type="button"
             className="btn-secondary mt-4"
@@ -135,10 +140,10 @@ export function BulkVerify() {
           <button
             type="button"
             className="btn-primary"
-            disabled={!file || submitting}
+            disabled={!file || submitting || outOfCredits}
             onClick={onStart}
           >
-            {submitting ? "Starting..." : "Start verification"}
+            {submitting ? "Starting..." : outOfCredits ? "Out of credits" : "Start verification"}
           </button>
           {file ? (
             <button
@@ -155,31 +160,33 @@ export function BulkVerify() {
         </div>
 
         {error ? (
-          <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+          <p className="mt-4 border border-[var(--bad)]/40 bg-[var(--bg)] px-4 py-3 text-sm text-[var(--bad)]">
+            {error}
+          </p>
         ) : null}
       </div>
 
       {job ? (
-        <section className="card p-5 sm:p-6 space-y-4">
+        <section className="card space-y-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm text-slate-500">Job</p>
-              <p className="font-medium text-slate-900">{job.filename}</p>
-              <p className="mt-1 font-mono text-xs text-slate-400">{job.job_id}</p>
+              <p className="text-sm text-ink-mute">Job</p>
+              <p className="font-medium text-ink">{job.filename}</p>
+              <p className="mt-1 font-mono text-xs text-ink-mute">{job.job_id}</p>
             </div>
             <StatusBadge status={job.status} />
           </div>
 
           <div>
-            <div className="mb-2 flex justify-between text-sm text-slate-600">
+            <div className="mb-2 flex justify-between text-sm text-ink-soft">
               <span>
                 {job.processed} / {job.total} processed
               </span>
               <span>{job.progress_percent}%</span>
             </div>
-            <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-3 overflow-hidden bg-surface-soft">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-accent to-accent-dark transition-all duration-500"
+                className="h-full bg-accent transition-all duration-500"
                 style={{ width: `${job.progress_percent}%` }}
               />
             </div>
@@ -189,24 +196,15 @@ export function BulkVerify() {
             <LoadingSpinner label="Validating emails..." />
           ) : null}
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              ["Valid", job.valid_count],
-              ["Invalid", job.invalid_count],
-              ["Risky", job.risky_count],
-              ["Unknown", job.unknown_count],
-            ].map(([label, value]) => (
-              <div key={String(label)} className="rounded-xl bg-slate-50 px-3 py-3 text-center">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  {label}
-                </p>
-                <p className="mt-1 font-display text-2xl font-bold text-slate-900">{value}</p>
-              </div>
-            ))}
-          </div>
+          <KpiGrid cols={4}>
+            <KpiTile label="Valid" value={job.valid_count} tone="good" />
+            <KpiTile label="Invalid" value={job.invalid_count} tone="bad" />
+            <KpiTile label="Risky" value={job.risky_count} tone="warn" />
+            <KpiTile label="Unknown" value={job.unknown_count} />
+          </KpiGrid>
 
           {job.error_message ? (
-            <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <p className="border border-[var(--bad)]/40 bg-[var(--bg)] px-4 py-3 text-sm text-[var(--bad)]">
               {job.error_message}
             </p>
           ) : null}

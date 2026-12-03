@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.config import RESULTS_DIR, UPLOAD_DIR, get_settings
 from app.database import SessionLocal, get_db
-from app.deps import get_current_user
+from app.deps import require_end_user, require_service
 from app.models import BulkJob, User
 from app.schemas import BulkJobCreateResponse, BulkJobStatusResponse
+from app.services.credits import cost_for, debit, refund_unknown
 from app.services.persistence import save_verification
 from app.services.tenancy import assert_owner_or_admin
 from app.services.validator import validate_email_address
@@ -164,6 +165,19 @@ def _process_bulk_job(job_id: str, emails: list[str]) -> None:
         job.result_filename = result_name
         job.completed_at = datetime.now(timezone.utc)
         db.commit()
+
+        # Fair billing: refund unknown rows after the job finishes
+        if job.user_id is not None and job.unknown_count > 0:
+            owner = db.query(User).filter(User.id == job.user_id).first()
+            if owner:
+                refund_amount = cost_for("bulk_row") * job.unknown_count
+                refund_unknown(
+                    db,
+                    owner,
+                    refund_amount,
+                    reason=f"Refund: {job.unknown_count} unknown bulk row(s)",
+                    ref_id=job_id,
+                )
     except Exception as exc:  # noqa: BLE001
         try:
             job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
@@ -191,7 +205,7 @@ async def create_bulk_job(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_service("bulk")),
 ) -> BulkJobCreateResponse:
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are accepted")
@@ -213,6 +227,17 @@ async def create_bulk_job(
     duplicates_removed = len(emails) - len(unique_emails)
 
     job_id = str(uuid.uuid4())
+    # Hard-stop: charge all unique rows up front before queueing work
+    bulk_cost = cost_for("bulk_row") * len(unique_emails)
+    debit(
+        db,
+        user,
+        bulk_cost,
+        service_key="bulk",
+        reason=f"Bulk verify {len(unique_emails)} email(s)",
+        ref_id=job_id,
+    )
+
     safe_name = _sanitize_filename(file.filename)
     # Isolate uploads per user so concurrent accounts never share paths
     user_upload_dir = UPLOAD_DIR / f"user_{user.id}"
@@ -254,7 +279,7 @@ async def create_bulk_job(
 def get_bulk_job(
     job_id: str,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_end_user),
 ) -> BulkJobStatusResponse:
     job = _get_owned_job(db, job_id, user)
 
@@ -281,7 +306,7 @@ def get_bulk_job(
 def download_bulk_results(
     job_id: str,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_end_user),
 ) -> FileResponse:
     job = _get_owned_job(db, job_id, user)
     if job.status != "completed" or not job.result_filename:
