@@ -1,12 +1,93 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 
 StatusLiteral = Literal["valid", "invalid", "risky", "unknown"]
 RiskLiteral = Literal["low", "medium", "high", "unknown"]
 SmtpStatusLiteral = Literal["accepted", "rejected", "unknown", "blocked", "timeout", "skipped"]
+RoleLiteral = Literal["admin", "user"]
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=8, max_length=128)
+    full_name: str = Field(..., min_length=1, max_length=120)
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class UserPublic(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: RoleLiteral
+    is_active: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserPublic
+    session_id: str | None = None
+
+
+class AdminCreateUserRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=8, max_length=128)
+    full_name: str = Field(..., min_length=1, max_length=120)
+    role: RoleLiteral = "user"
+
+
+class AdminUpdateUserRequest(BaseModel):
+    full_name: str | None = Field(None, min_length=1, max_length=120)
+    role: RoleLiteral | None = None
+    is_active: bool | None = None
+    password: str | None = Field(None, min_length=8, max_length=128)
+
+
+class UsersListResponse(BaseModel):
+    items: list[UserPublic]
+    total: int
+
+
+class AdminOverviewResponse(BaseModel):
+    total_users: int
+    active_users: int
+    admin_users: int
+    disabled_users: int
+    active_sessions: int
+    total_verifications: int
+    total_bulk_jobs: int
+    privacy_admin_can_view_all: bool
+    database: str
+    app_version: str
+    environment: str
+
+
+class AdminSessionItem(BaseModel):
+    id: str
+    user_id: int
+    user_email: str
+    user_role: str
+    created_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None
+    ip_address: str | None
+    user_agent: str | None
+    is_active: bool
+
+
+class AdminSessionsResponse(BaseModel):
+    items: list[AdminSessionItem]
+    total: int
 
 
 class VerifyRequest(BaseModel):
@@ -155,6 +236,8 @@ class StatsResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     service: str
-    version: str = "1.1.0"
+    version: str = "1.2.0"
     smtp_check_enabled: bool
     environment: str
+    database: str = "unknown"
+    database_ok: bool = True

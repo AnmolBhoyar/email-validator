@@ -18,6 +18,7 @@ backend/uploads/*
 backend/results/*
 !backend/results/.gitkeep
 backend/email_validator.db
+backend/test_email_validator.db
 
 # Node / frontend
 frontend/node_modules/

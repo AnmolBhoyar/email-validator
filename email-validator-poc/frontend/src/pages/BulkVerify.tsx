@@ -1,7 +1,7 @@
 import { DragEvent, useEffect, useRef, useState } from "react";
 import {
   createBulkJob,
-  getBulkDownloadUrl,
+  downloadBulkResults,
   getBulkJob,
 } from "../api/client";
 import { LoadingSpinner } from "../components/LoadingSpinner";
@@ -212,13 +212,20 @@ export function BulkVerify() {
           ) : null}
 
           {job.download_ready ? (
-            <a
+            <button
+              type="button"
               className="btn-primary inline-flex"
-              href={getBulkDownloadUrl(job.job_id)}
-              download
+              onClick={() => {
+                void downloadBulkResults(
+                  job.job_id,
+                  `validated_${job.filename.replace(/\.csv$/i, "")}.csv`
+                ).catch((err) =>
+                  setError(err instanceof Error ? err.message : "Download failed")
+                );
+              }}
             >
               Download results CSV
-            </a>
+            </button>
           ) : null}
         </section>
       ) : null}

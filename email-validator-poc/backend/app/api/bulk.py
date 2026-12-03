@@ -11,9 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.config import RESULTS_DIR, UPLOAD_DIR, get_settings
 from app.database import SessionLocal, get_db
-from app.models import BulkJob
+from app.deps import get_current_user
+from app.models import BulkJob, User
 from app.schemas import BulkJobCreateResponse, BulkJobStatusResponse
 from app.services.persistence import save_verification
+from app.services.tenancy import assert_owner_or_admin
 from app.services.validator import validate_email_address
 
 router = APIRouter(prefix="/api/v1", tags=["bulk"])
@@ -92,8 +94,11 @@ def _process_bulk_job(job_id: str, emails: list[str]) -> None:
         job.status = "running"
         db.commit()
 
-        result_name = f"{job_id}.csv"
-        result_path = RESULTS_DIR / result_name
+        owner_segment = f"user_{job.user_id}" if job.user_id is not None else "shared"
+        result_dir = RESULTS_DIR / owner_segment
+        result_dir.mkdir(parents=True, exist_ok=True)
+        result_name = f"{owner_segment}/{job_id}.csv"
+        result_path = RESULTS_DIR / owner_segment / f"{job_id}.csv"
 
         fieldnames = [
             "email",
@@ -118,7 +123,12 @@ def _process_bulk_job(job_id: str, emails: list[str]) -> None:
 
             for email in emails:
                 result = validate_email_address(email)
-                save_verification(db, result, bulk_job_id=job_id)
+                save_verification(
+                    db,
+                    result,
+                    bulk_job_id=job_id,
+                    user_id=job.user_id,
+                )
 
                 writer.writerow(
                     {
@@ -169,11 +179,19 @@ def _process_bulk_job(job_id: str, emails: list[str]) -> None:
         db.close()
 
 
+def _get_owned_job(db: Session, job_id: str, user: User) -> BulkJob:
+    job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
+    if not job or not assert_owner_or_admin(user, job.user_id):
+        raise HTTPException(status_code=404, detail="Bulk job not found")
+    return job
+
+
 @router.post("/bulk", response_model=BulkJobCreateResponse)
 async def create_bulk_job(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> BulkJobCreateResponse:
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are accepted")
@@ -196,7 +214,10 @@ async def create_bulk_job(
 
     job_id = str(uuid.uuid4())
     safe_name = _sanitize_filename(file.filename)
-    upload_path = UPLOAD_DIR / f"{job_id}_{safe_name}"
+    # Isolate uploads per user so concurrent accounts never share paths
+    user_upload_dir = UPLOAD_DIR / f"user_{user.id}"
+    user_upload_dir.mkdir(parents=True, exist_ok=True)
+    upload_path = user_upload_dir / f"{job_id}_{safe_name}"
     try:
         upload_path.write_bytes(content)
     except OSError as exc:
@@ -204,6 +225,7 @@ async def create_bulk_job(
 
     job = BulkJob(
         id=job_id,
+        user_id=user.id,
         filename=safe_name,
         total=len(unique_emails),
         processed=0,
@@ -229,10 +251,12 @@ async def create_bulk_job(
 
 
 @router.get("/bulk/{job_id}", response_model=BulkJobStatusResponse)
-def get_bulk_job(job_id: str, db: Session = Depends(get_db)) -> BulkJobStatusResponse:
-    job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
-    if not job:
-        raise HTTPException(status_code=404, detail="Bulk job not found")
+def get_bulk_job(
+    job_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> BulkJobStatusResponse:
+    job = _get_owned_job(db, job_id, user)
 
     progress = round((job.processed / job.total) * 100, 1) if job.total else 0.0
     return BulkJobStatusResponse(
@@ -254,17 +278,21 @@ def get_bulk_job(job_id: str, db: Session = Depends(get_db)) -> BulkJobStatusRes
 
 
 @router.get("/bulk/{job_id}/download")
-def download_bulk_results(job_id: str, db: Session = Depends(get_db)) -> FileResponse:
-    job = db.query(BulkJob).filter(BulkJob.id == job_id).first()
-    if not job:
-        raise HTTPException(status_code=404, detail="Bulk job not found")
+def download_bulk_results(
+    job_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> FileResponse:
+    job = _get_owned_job(db, job_id, user)
     if job.status != "completed" or not job.result_filename:
         raise HTTPException(status_code=400, detail="Results are not ready for download")
 
-    # Prevent path traversal — only allow basename inside RESULTS_DIR
-    safe_name = Path(job.result_filename).name
-    path = RESULTS_DIR / safe_name
-    if not path.exists() or not path.resolve().is_relative_to(RESULTS_DIR.resolve()):
+    # Prevent path traversal — keep files under RESULTS_DIR only
+    rel = Path(job.result_filename)
+    if rel.is_absolute() or ".." in rel.parts:
+        raise HTTPException(status_code=404, detail="Result file not found")
+    path = (RESULTS_DIR / rel).resolve()
+    if not path.exists() or not path.is_relative_to(RESULTS_DIR.resolve()):
         raise HTTPException(status_code=404, detail="Result file not found")
 
     download_name = f"validated_{Path(job.filename).stem}.csv"

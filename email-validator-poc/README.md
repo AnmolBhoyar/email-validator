@@ -20,7 +20,7 @@ Production-style, locally hosted email validation product (NeverBounce/Kickbox-i
 | Layer    | Technology                                      |
 |----------|-------------------------------------------------|
 | Frontend | React, Vite, TypeScript, Tailwind, Recharts     |
-| Backend  | Python 3.11+, FastAPI, SQLAlchemy, SQLite       |
+| Backend  | Python 3.11+, FastAPI, SQLAlchemy, **PostgreSQL** |
 | Checks   | email-validator, dnspython, smtplib (best-effort) |
 
 No paid APIs or Docker required for the local POC.
@@ -29,13 +29,24 @@ No paid APIs or Docker required for the local POC.
 
 ```
 email-validator-poc/
-├── backend/          # FastAPI validation engine + SQLite
+├── backend/          # FastAPI + SQLAlchemy + Alembic (PostgreSQL)
 ├── frontend/         # React SaaS UI
+├── docs/             # Production documentation pack
+├── docker-compose.yml
 ├── samples/          # Demo CSV files for bulk verification
 └── README.md
 ```
 
 ## Windows PowerShell setup
+
+### 0. PostgreSQL
+
+```powershell
+cd "email-validator-poc"
+docker compose up -d
+```
+
+Or use a Neon connection string in `backend/.env`. See `docs/database.md`.
 
 ### 1. Backend
 
@@ -45,7 +56,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env   # optional; defaults work for local demo
+Copy-Item .env.example .env
+python -m alembic upgrade head
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 

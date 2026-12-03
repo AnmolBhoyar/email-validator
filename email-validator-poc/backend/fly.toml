@@ -8,8 +8,9 @@ primary_region = "bom"
 [env]
   APP_ENV = "production"
   SMTP_CHECK_ENABLED = "true"
-  DATABASE_URL = "sqlite:////data/email_validator.db"
+  AUTO_CREATE_SCHEMA = "false"
   PORT = "8080"
+  # Set DATABASE_URL via: fly secrets set DATABASE_URL=postgresql+psycopg://...
 
 [http_service]
   internal_port = 8080

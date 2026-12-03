@@ -1,6 +1,7 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { useAuth } from "../auth/AuthContext";
 
 const NAV = [
   { to: "/", label: "Overview", end: true },
@@ -12,6 +13,14 @@ const NAV = [
 ];
 
 export function AppLayout() {
+  const { user, isAdmin, logout } = useAuth();
+  const navigate = useNavigate();
+
+  function onLogout() {
+    logout();
+    navigate("/login", { replace: true });
+  }
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
       <header
@@ -26,7 +35,7 @@ export function AppLayout() {
                 Vali-Mail
               </span>
               <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ink-mute)]">
-                Email intelligence
+                Product workspace
               </span>
             </span>
           </NavLink>
@@ -59,10 +68,21 @@ export function AppLayout() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <div className="hidden text-right sm:block">
+              <p className="text-xs font-semibold leading-tight">{user?.full_name}</p>
+              <p className="text-[10px] uppercase tracking-wide text-[var(--ink-mute)]">
+                {user?.role}
+              </p>
+            </div>
             <ThemeToggle />
-            <NavLink to="/verify" className="btn-accent hidden sm:inline-flex">
-              Verify email
-            </NavLink>
+            {isAdmin ? (
+              <NavLink to="/admin" className="btn-secondary hidden sm:inline-flex">
+                Admin console
+              </NavLink>
+            ) : null}
+            <button type="button" className="btn-accent hidden sm:inline-flex" onClick={onLogout}>
+              Log out
+            </button>
           </div>
         </div>
 
@@ -84,6 +104,21 @@ export function AppLayout() {
               {item.label}
             </NavLink>
           ))}
+          {isAdmin ? (
+            <NavLink
+              to="/admin"
+              className="whitespace-nowrap border border-[var(--line)] px-3 py-1.5 text-xs font-semibold"
+            >
+              Admin
+            </NavLink>
+          ) : null}
+          <button
+            type="button"
+            className="whitespace-nowrap border border-[var(--line)] px-3 py-1.5 text-xs font-semibold"
+            onClick={onLogout}
+          >
+            Log out
+          </button>
         </div>
       </header>
 
@@ -92,45 +127,11 @@ export function AppLayout() {
       </main>
 
       <footer className="border-t border-[var(--line)] bg-[var(--bg-soft)]">
-        <div className="shell grid gap-10 py-12 md:grid-cols-[1.2fr_1fr_1fr]">
-          <div>
-            <div className="flex items-center gap-3">
-              <Logo className="h-8 w-8" />
-              <p className="font-display text-lg font-bold">Vali-Mail</p>
-            </div>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--ink-mute)]">
-              Multi-signal email validation for cleaner lists and safer sends.
-              Built for demos and local production-style workflows — no paid APIs required.
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--ink-mute)]">
-              Product
-            </p>
-            <ul className="mt-4 space-y-2 text-sm text-[var(--ink-soft)]">
-              <li><NavLink className="hover:text-[var(--ink)]" to="/verify">Single verify</NavLink></li>
-              <li><NavLink className="hover:text-[var(--ink)]" to="/bulk">Bulk cleaning</NavLink></li>
-              <li><NavLink className="hover:text-[var(--ink)]" to="/services">Services suite</NavLink></li>
-              <li><NavLink className="hover:text-[var(--ink)]" to="/api-docs">REST API</NavLink></li>
-            </ul>
-          </div>
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--ink-mute)]">
-              Signals
-            </p>
-            <ul className="mt-4 space-y-2 text-sm text-[var(--ink-soft)]">
-              <li>Syntax · Domain · MX</li>
-              <li>Disposable · Role · Catch-all</li>
-              <li>SMTP probe · Provider · Domain age</li>
-              <li>Explainable confidence score</li>
-            </ul>
-          </div>
-        </div>
-        <div className="border-t border-[var(--line)]">
-          <div className="shell flex flex-wrap items-center justify-between gap-3 py-5 text-xs text-[var(--ink-mute)]">
-            <p>© {new Date().getFullYear()} Vali-Mail. Local deployment ready.</p>
-            <p>Light / dark themes · SQLite persistence · OpenAPI docs</p>
-          </div>
+        <div className="shell flex flex-wrap items-center justify-between gap-3 py-5 text-xs text-[var(--ink-mute)]">
+          <p>© {new Date().getFullYear()} Vali-Mail product workspace</p>
+          <p>
+            Signed in as {user?.email} · {user?.role}
+          </p>
         </div>
       </footer>
     </div>

@@ -1,24 +1,5 @@
 import type { StatsResponse, VerifyResponse } from "../types";
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, options);
-  if (!response.ok) {
-    let detail = "Request failed";
-    try {
-      const data = await response.json();
-      detail = data.detail || detail;
-      if (Array.isArray(detail)) {
-        detail = detail.map((d: { msg?: string }) => d.msg || "Validation error").join(", ");
-      }
-    } catch {
-      detail = response.statusText || detail;
-    }
-    throw new Error(typeof detail === "string" ? detail : "Request failed");
-  }
-  return response.json() as Promise<T>;
-}
+import { apiRequest } from "./http";
 
 export type FinderCandidate = {
   email: string;
@@ -85,25 +66,22 @@ export type ActivityResponse = {
 };
 
 export async function runServerTest(domain: string): Promise<ServerTestResponse> {
-  return request("/api/v1/services/server-test", {
+  return apiRequest("/api/v1/services/server-test", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ domain }),
   });
 }
 
 export async function runDmarcCheck(domain: string): Promise<DmarcResponse> {
-  return request("/api/v1/services/dmarc", {
+  return apiRequest("/api/v1/services/dmarc", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ domain }),
   });
 }
 
 export async function runBlacklistCheck(target: string): Promise<BlacklistResponse> {
-  return request("/api/v1/services/blacklist", {
+  return apiRequest("/api/v1/services/blacklist", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ target }),
   });
 }
@@ -113,29 +91,26 @@ export async function runEmailFinder(input: {
   last_name: string;
   domain: string;
 }): Promise<FinderResponse> {
-  return request("/api/v1/services/finder", {
+  return apiRequest("/api/v1/services/finder", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
 }
 
 export async function runActivityEstimate(email: string): Promise<ActivityResponse> {
-  return request("/api/v1/services/activity", {
+  return apiRequest("/api/v1/services/activity", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
   });
 }
 
 export async function verifyForScoring(email: string): Promise<VerifyResponse> {
-  return request("/api/v1/verify", {
+  return apiRequest("/api/v1/verify", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
   });
 }
 
 export async function fetchDeliverabilityStats(): Promise<StatsResponse> {
-  return request("/api/v1/stats");
+  return apiRequest("/api/v1/stats");
 }

@@ -6,9 +6,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import bulk, history, services, stats, verify
+from app.api import admin, auth, bulk, history, services, stats, verify
 from app.config import get_settings
-from app.database import init_db
+from app.database import check_database, database_backend_label, init_db
 from app.middleware import RateLimitMiddleware, RequestContextMiddleware
 from app.schemas import HealthResponse
 from app.services.disposable_check import _load_disposable_domains
@@ -74,6 +74,8 @@ app.add_middleware(
 app.add_middleware(RateLimitMiddleware, limit=settings.rate_limit_per_minute, window=60)
 app.add_middleware(RequestContextMiddleware)
 
+app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(verify.router)
 app.include_router(bulk.router)
 app.include_router(history.router)
@@ -120,12 +122,16 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 @app.get("/health", response_model=HealthResponse, tags=["health"])
 def health() -> HealthResponse:
+    db_probe = check_database()
+    healthy = bool(db_probe.get("ok"))
     return HealthResponse(
-        status="healthy",
+        status="healthy" if healthy else "degraded",
         service="vali-mail",
         version=settings.app_version,
         smtp_check_enabled=settings.smtp_check_enabled,
         environment=settings.app_env,
+        database=database_backend_label(),
+        database_ok=healthy,
     )
 
 

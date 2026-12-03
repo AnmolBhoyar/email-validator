@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,7 +21,18 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:5173"
     # Comma-separated extra allowed origins (e.g. https://vali-mail.netlify.app)
     frontend_origins: str = ""
-    database_url: str = "sqlite:///./email_validator.db"
+
+    # Local default: SQLite. For production, set PostgreSQL URL and AUTO_CREATE_SCHEMA=false.
+    database_url: str = Field(default="sqlite:///./email_validator.db")
+    # true for SQLite/dev (create_all). false for Postgres (use Alembic).
+    auto_create_schema: bool = True
+
+    # Connection pool (ignored for SQLite)
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_timeout: int = 30
+    db_pool_recycle: int = 1800
+
     smtp_check_enabled: bool = True
     smtp_timeout_seconds: int = 5
     dns_timeout_seconds: int = 3
@@ -31,7 +43,21 @@ class Settings(BaseSettings):
     smtp_max_mx_attempts: int = 3
     rate_limit_per_minute: int = 120
     app_name: str = "Vali-Mail"
-    app_version: str = "1.1.0"
+    app_version: str = "1.4.0"
+
+    # Auth / JWT
+    jwt_secret: str = "vali-mail-dev-secret-change-me"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60 * 24  # 24 hours
+    seed_admin_email: str = "admin@example.com"
+    seed_admin_password: str = "Admin@12345"
+    seed_admin_name: str = "Vali-Mail Admin"
+
+    # Privacy / encryption
+    # Dedicated key preferred; falls back to jwt_secret if empty
+    data_encryption_key: str = "vali-mail-data-key-change-me"
+    # Default false = even admins only see their own verification/bulk PII
+    privacy_admin_can_view_all: bool = False
 
 
 @lru_cache

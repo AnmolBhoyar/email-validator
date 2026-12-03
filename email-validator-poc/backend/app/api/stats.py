@@ -6,24 +6,30 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Verification
+from app.deps import get_current_user
+from app.models import User, Verification
 from app.schemas import HistoryItem, StatsResponse
 from app.services.persistence import verification_to_history_item
+from app.services.tenancy import apply_owner_scope
 
 router = APIRouter(prefix="/api/v1", tags=["stats"])
 
 
 @router.get("/stats", response_model=StatsResponse)
-def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
-    total = db.query(func.count(Verification.id)).scalar() or 0
+def get_stats(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> StatsResponse:
+    base = apply_owner_scope(db.query(Verification), user, Verification.user_id)
+    total = base.with_entities(func.count(Verification.id)).scalar() or 0
 
     def count_status(status: str) -> int:
-        return (
-            db.query(func.count(Verification.id))
-            .filter(Verification.status == status)
-            .scalar()
-            or 0
+        q = apply_owner_scope(
+            db.query(func.count(Verification.id)).filter(Verification.status == status),
+            user,
+            Verification.user_id,
         )
+        return q.scalar() or 0
 
     valid_count = count_status("valid")
     invalid_count = count_status("invalid")
@@ -33,7 +39,6 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
     def pct(n: int) -> float:
         return round((n / total) * 100, 1) if total else 0.0
 
-    # NeverBounce-style list health estimate (0-100)
     if total == 0:
         list_health_score = 0.0
         list_health_label = "no_data"
@@ -51,22 +56,18 @@ def get_stats(db: Session = Depends(get_db)) -> StatsResponse:
         else:
             list_health_label = "needs_cleaning"
 
-    recent_rows = (
-        db.query(Verification)
-        .order_by(Verification.created_at.desc())
-        .limit(10)
-        .all()
-    )
+    recent_q = apply_owner_scope(db.query(Verification), user, Verification.user_id)
+    recent_rows = recent_q.order_by(Verification.created_at.desc()).limit(10).all()
     recent = [HistoryItem(**verification_to_history_item(row)) for row in recent_rows]
 
-    # Activity for last 14 days
     since = datetime.now(timezone.utc) - timedelta(days=13)
-    activity_rows = (
-        db.query(Verification)
-        .filter(Verification.created_at >= since)
-        .order_by(Verification.created_at.asc())
-        .all()
+    activity_q = apply_owner_scope(
+        db.query(Verification).filter(Verification.created_at >= since),
+        user,
+        Verification.user_id,
     )
+    activity_rows = activity_q.order_by(Verification.created_at.asc()).all()
+
     buckets: dict[str, dict[str, int]] = defaultdict(
         lambda: {"valid": 0, "invalid": 0, "risky": 0, "unknown": 0, "total": 0}
     )

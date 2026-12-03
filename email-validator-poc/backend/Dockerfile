@@ -10,6 +10,6 @@ COPY . .
 ENV PORT=8080
 ENV APP_ENV=production
 ENV SMTP_CHECK_ENABLED=true
-ENV DATABASE_URL=sqlite:////data/email_validator.db
+ENV AUTO_CREATE_SCHEMA=false
 
 CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT}

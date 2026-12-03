@@ -5,46 +5,19 @@ import type {
   StatsResponse,
   VerifyResponse,
 } from "../types";
+import { apiDownload, apiRequest, getApiBase } from "./http";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, options);
-  if (!response.ok) {
-    let detail = "Request failed";
-    try {
-      const data = await response.json();
-      detail = data.detail || detail;
-      if (Array.isArray(detail)) {
-        detail = detail.map((d: { msg?: string }) => d.msg || "Validation error").join(", ");
-      }
-    } catch {
-      detail = response.statusText || detail;
-    }
-    if (response.status === 429) {
-      throw new Error(
-        typeof detail === "string" ? detail : "Too many requests. Please wait and try again."
-      );
-    }
-    throw new Error(typeof detail === "string" ? detail : "Request failed");
-  }
-  return response.json() as Promise<T>;
-}
-
-export function getApiBase(): string {
-  return API_BASE;
-}
+export { getApiBase };
 
 export async function verifyEmail(email: string): Promise<VerifyResponse> {
-  return request<VerifyResponse>("/api/v1/verify", {
+  return apiRequest<VerifyResponse>("/api/v1/verify", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
   });
 }
 
 export async function getStats(): Promise<StatsResponse> {
-  return request<StatsResponse>("/api/v1/stats");
+  return apiRequest<StatsResponse>("/api/v1/stats");
 }
 
 export async function getHistory(params: {
@@ -59,26 +32,36 @@ export async function getHistory(params: {
   if (params.search) query.set("search", params.search);
   if (params.status) query.set("status", params.status);
   const qs = query.toString();
-  return request<HistoryResponse>(`/api/v1/history${qs ? `?${qs}` : ""}`);
+  return apiRequest<HistoryResponse>(`/api/v1/history${qs ? `?${qs}` : ""}`);
 }
 
 export async function createBulkJob(file: File): Promise<BulkJobCreateResponse> {
   const form = new FormData();
   form.append("file", file);
-  return request<BulkJobCreateResponse>("/api/v1/bulk", {
+  return apiRequest<BulkJobCreateResponse>("/api/v1/bulk", {
     method: "POST",
     body: form,
   });
 }
 
 export async function getBulkJob(jobId: string): Promise<BulkJobStatusResponse> {
-  return request<BulkJobStatusResponse>(`/api/v1/bulk/${jobId}`);
+  return apiRequest<BulkJobStatusResponse>(`/api/v1/bulk/${jobId}`);
 }
 
+export async function downloadBulkResults(jobId: string, filename: string): Promise<void> {
+  await apiDownload(`/api/v1/bulk/${jobId}/download`, filename);
+}
+
+/** @deprecated Prefer downloadBulkResults — bare URLs cannot send auth headers */
 export function getBulkDownloadUrl(jobId: string): string {
-  return `${API_BASE}/api/v1/bulk/${jobId}/download`;
+  return `${getApiBase()}/api/v1/bulk/${jobId}/download`;
 }
 
-export async function checkHealth(): Promise<{ status: string; smtp_check_enabled: boolean }> {
-  return request("/health");
+export async function checkHealth(): Promise<{
+  status: string;
+  smtp_check_enabled: boolean;
+  database?: string;
+  database_ok?: boolean;
+}> {
+  return apiRequest("/health");
 }

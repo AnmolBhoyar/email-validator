@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Verification
+from app.deps import get_current_user
+from app.models import User, Verification
 from app.schemas import HistoryItem, HistoryResponse
 from app.services.persistence import verification_to_history_item
+from app.services.privacy import blind_index
+from app.services.tenancy import apply_owner_scope
 
 router = APIRouter(prefix="/api/v1", tags=["history"])
 
@@ -17,20 +20,18 @@ def get_history(
     search: str | None = Query(None),
     status: str | None = Query(None),
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> HistoryResponse:
-    query = db.query(Verification)
+    query = apply_owner_scope(db.query(Verification), user, Verification.user_id)
 
     if status:
         query = query.filter(Verification.status == status.lower())
 
     if search:
-        term = f"%{search.strip()}%"
-        query = query.filter(
-            or_(
-                Verification.original_email.ilike(term),
-                Verification.normalized_email.ilike(term),
-            )
-        )
+        # Encrypted emails are not ILIKE-searchable — use blind index (exact normalized match)
+        term = search.strip().lower()
+        idx = blind_index(term)
+        query = query.filter(Verification.email_blind_index == idx)
 
     total = query.with_entities(func.count(Verification.id)).scalar() or 0
     rows = (

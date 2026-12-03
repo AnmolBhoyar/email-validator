@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.deps import get_current_user
+from app.models import User
 from app.schemas import (
     CatchAllCheck,
     CheckStatus,
@@ -21,13 +23,17 @@ router = APIRouter(prefix="/api/v1", tags=["verify"])
 
 
 @router.post("/verify", response_model=VerifyResponse)
-def verify_email(payload: VerifyRequest, db: Session = Depends(get_db)) -> VerifyResponse:
+def verify_email(
+    payload: VerifyRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> VerifyResponse:
     email = (payload.email or "").strip()
     if not email:
         raise HTTPException(status_code=400, detail="Email address is required")
 
     result = validate_email_address(email)
-    save_verification(db, result)
+    save_verification(db, result, user_id=user.id)
 
     checks = result.checks
     return VerifyResponse(
